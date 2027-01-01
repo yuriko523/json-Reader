@@ -4,7 +4,7 @@
    ========================================================== */
 
 // 发版时请与 sw.js 里的 VERSION 保持一致（见《PWA 更新机制说明》）。
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 
 // 统一的内联线性图标，避免各平台 Emoji 字体差异造成界面杂乱。
 const UI_ICONS = Object.freeze({
@@ -640,7 +640,7 @@ function renderDetail(index) {
         ${readingMode
           ? ''
           : `<div class="detail-label">${icon('sparkles')}<span>${multiple ? `AI 助手（消息 ${i + 1}/${assistantMessages.length}）` : 'AI 助手 · 回复'}</span></div>`}
-        <div class="detail-content">${renderWithHighlights(content, index, 'assistant', i)}</div>
+        <div class="detail-content">${renderWithHighlights(content, index, 'assistant', i, { aiMarkdown: true })}</div>
       </div>
     `;
   });
@@ -1810,11 +1810,107 @@ function initGroupingEvents() {
 }
 
 // ============================================================
-// 用高亮 span 包裹文本中的标记段落
-function renderWithHighlights(text, itemIdx, source, msgIdx) {
+// 文本渲染：荧光笔 + AI 回复的轻量 Markdown
+//   *内容*  → 删除标记，内容显示为较淡的灰色斜体
+//   <内容>  → 整段隐藏（连同尖括号），与简单的正则替换效果一致
+// 只改变显示结果，不修改 state.items 中的原始文本。
+// 同时把旧的荧光笔位置映射到仍然可见的原始字符上。
+// ============================================================
+function renderAssistantMarkdown(text, highlights) {
+  const raw = String(text == null ? '' : text);
+  if (!raw) return '';
+
+  // 1) 标记同一行内的尖括号及其内容为隐藏（不跨行，避免一个孤立的 < 吞掉后文）。
+  const hidden = new Uint8Array(raw.length);
+  const tagRe = /<[^>\n]*>/g;
+  let match;
+  while ((match = tagRe.exec(raw)) !== null) {
+    if (match[0].length === 0) { tagRe.lastIndex++; continue; }
+    hidden.fill(1, match.index, match.index + match[0].length);
+  }
+
+  // 2) 收集仍然可见的字符，同时记住它们在原文中的下标。
+  const chars = [];
+  const rawPositions = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (hidden[i]) continue;
+    chars.push(raw[i]);
+    rawPositions.push(i);
+  }
+  const visible = chars.join('');
+  if (!visible) return '';
+
+  // 3) 查找同一行内的 *强调*（不多于一对星号包裹、不跨行，避免把单独星号误配）。
+  const keep = new Uint8Array(chars.length);
+  keep.fill(1);
+  const emphasized = new Uint8Array(chars.length);
+  const emphasisRe = /\*([^*\n]+?)\*/g;
+  while ((match = emphasisRe.exec(visible)) !== null) {
+    const open = match.index;
+    const close = open + match[0].length - 1;
+    keep[open] = 0;
+    keep[close] = 0;
+    for (let i = open + 1; i < close; i++) emphasized[i] = 1;
+  }
+
+  // 4) 把旧的荧光笔区间映射到可见字符上。
+  const highlighted = new Uint8Array(chars.length);
+  if (Array.isArray(highlights) && highlights.length > 0) {
+    for (const h of highlights) {
+      if (!(h.end > h.start)) continue;
+      for (let i = 0; i < chars.length; i++) {
+        const rawIndex = rawPositions[i];
+        if (rawIndex >= h.start && rawIndex < h.end) highlighted[i] = 1;
+      }
+    }
+  }
+
+  // 5) 合并相邻且样式相同的字符，统一 HTML 转义后输出。
+  let html = '';
+  let runStart = -1;
+  let runEmphasis = 0;
+  let runHighlight = 0;
+  const flush = (end) => {
+    if (runStart < 0) return;
+    const segment = visible.slice(runStart, end);
+    if (segment) {
+      const className = [
+        runHighlight ? 'hl-marker' : '',
+        runEmphasis ? 'md-emphasis' : '',
+      ].filter(Boolean).join(' ');
+      const escaped = esc(segment);
+      html += className ? `<span class="${className}">${escaped}</span>` : escaped;
+    }
+    runStart = -1;
+  };
+
+  for (let i = 0; i <= chars.length; i++) {
+    if (i < chars.length && keep[i]) {
+      if (runStart < 0) {
+        runStart = i;
+        runEmphasis = emphasized[i];
+        runHighlight = highlighted[i];
+      } else if (emphasized[i] !== runEmphasis || highlighted[i] !== runHighlight) {
+        flush(i);
+        runStart = i;
+        runEmphasis = emphasized[i];
+        runHighlight = highlighted[i];
+      }
+    } else {
+      flush(i);
+    }
+  }
+  return html;
+}
+
+// 用高亮 span 包裹普通文本中的标记段落（用户提示词不应用 AI Markdown）。
+function renderWithHighlights(text, itemIdx, source, msgIdx, options) {
   const hls = (state.highlights || [])
     .filter(h => h.itemIdx === itemIdx && h.source === source && h.msgIdx === msgIdx)
     .sort((a, b) => a.start - b.start);
+  if (source === 'assistant' && options && options.aiMarkdown) {
+    return renderAssistantMarkdown(text, hls);
+  }
   if (hls.length === 0) return esc(text);
 
   let result = '';

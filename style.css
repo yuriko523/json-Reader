@@ -1399,6 +1399,8 @@ body.grouping-open { overflow: hidden; }
   --radius-sm: 10px;
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-system: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: "Iowan Old Style", "Palatino Linotype", "Noto Serif SC",
     "Songti SC", "STSong", "SimSun", serif;
   --nav-height: 58px;
@@ -1923,8 +1925,9 @@ body {
 .detail-section.assistant-section .detail-label { color: var(--success); }
 .detail-content {
   color: var(--text);
+  font-family: var(--font-system);
   font-size: var(--content-font-size);
-  line-height: 1.85;
+  line-height: 1.7;
   letter-spacing: 0.003em;
 }
 .detail-bookmark {
@@ -2464,7 +2467,7 @@ body.has-update-banner .scroll-top-btn { bottom: calc(86px + var(--safe-bottom))
   .folder-body-inner { padding: 11px 12px 12px; }
   #detail-wrap { border-radius: 18px; }
   .detail-section { padding: 20px 18px; }
-  .detail-content { line-height: 1.82; }
+  .detail-content { line-height: 1.68; }
   .settings-panel { width: min(430px, 94vw); }
   .modal-dialog { padding: 24px 20px 18px; }
   .grouping-header { padding: 19px 18px 15px; }
@@ -2683,7 +2686,7 @@ body.has-update-banner .scroll-top-btn { bottom: calc(86px + var(--safe-bottom))
 #detail-wrap.reading-mode .assistant-section { padding-bottom: 18px; }
 #detail-wrap.reading-mode .detail-section + .detail-section { border-top: none; }
 #detail-wrap.reading-mode .detail-label { display: none; }
-#detail-wrap.reading-mode .detail-content { line-height: 1.92; }
+#detail-wrap.reading-mode .detail-content { line-height: 1.72; }
 #detail-wrap.reading-mode .detail-bookmark {
   margin-bottom: 14px;
   padding: 2px 0 2px 15px;
@@ -2739,7 +2742,14 @@ body.has-update-banner .scroll-top-btn { bottom: calc(86px + var(--safe-bottom))
   .theme-grid { padding-left: 18px; padding-right: 18px; }
   .folder-rename-btn { width: 30px; height: 30px; }
   .detail-mode-switch { margin-bottom: 8px; }
+  #detail-wrap.reading-mode .detail-content { line-height: 1.68; }
   #detail-wrap.reading-mode .detail-section { padding: 16px 2px; }
   #detail-wrap.reading-mode .user-section { padding-top: 6px; }
   .reading-role-divider.prominent { margin: 26px 0; }
+}
+
+/* v1.4.1：AI 回复中的 *…* 强调显示为较淡的灰色斜体；标记本身不显示。 */
+.detail-content .md-emphasis {
+  color: var(--text-secondary);
+  font-style: italic;
 }
