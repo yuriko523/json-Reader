@@ -4,7 +4,7 @@
    ========================================================== */
 
 // 发版时请与 sw.js 里的 VERSION 保持一致（见《PWA 更新机制说明》）。
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.4.2-beta.1';
 
 // 统一的内联线性图标，避免各平台 Emoji 字体差异造成界面杂乱。
 const UI_ICONS = Object.freeze({
@@ -1813,6 +1813,7 @@ function initGroupingEvents() {
 // 文本渲染：荧光笔 + AI 回复的轻量 Markdown
 //   *内容*  → 删除标记，内容显示为较淡的灰色斜体
 //   <内容>  → 整段隐藏（连同尖括号），与简单的正则替换效果一致
+//   “内容” / "内容" / 「内容」 / 『内容』 → 加上当前主题的淡色底纹
 // 只改变显示结果，不修改 state.items 中的原始文本。
 // 同时把旧的荧光笔位置映射到仍然可见的原始字符上。
 // ============================================================
@@ -1853,7 +1854,22 @@ function renderAssistantMarkdown(text, highlights) {
     for (let i = open + 1; i < close; i++) emphasized[i] = 1;
   }
 
-  // 4) 把旧的荧光笔区间映射到可见字符上。
+  // 4) 对白引用：同一行内成对出现的中文双引号、英文双引号、直角引号。
+  //    只标记整段（包含引号本身），不改文字颜色，也不跨行配对。
+  const dialogue = new Uint8Array(chars.length);
+  const quotePatterns = [
+    /“([^“”\n]+?)”/g,
+    /「([^「」\n]+?)」/g,
+    /『([^『』\n]+?)』/g,
+    /"([^"\n]+?)"/g,
+  ];
+  for (const pattern of quotePatterns) {
+    while ((match = pattern.exec(visible)) !== null) {
+      for (let i = match.index; i < match.index + match[0].length; i++) dialogue[i] = 1;
+    }
+  }
+
+  // 5) 把旧的荧光笔区间映射到可见字符上；用户荧光笔优先于对白底纹。
   const highlighted = new Uint8Array(chars.length);
   if (Array.isArray(highlights) && highlights.length > 0) {
     for (const h of highlights) {
@@ -1864,12 +1880,16 @@ function renderAssistantMarkdown(text, highlights) {
       }
     }
   }
+  for (let i = 0; i < chars.length; i++) {
+    if (highlighted[i]) dialogue[i] = 0;
+  }
 
-  // 5) 合并相邻且样式相同的字符，统一 HTML 转义后输出。
+  // 6) 合并相邻且样式相同的字符，统一 HTML 转义后输出。
   let html = '';
   let runStart = -1;
   let runEmphasis = 0;
   let runHighlight = 0;
+  let runDialogue = 0;
   const flush = (end) => {
     if (runStart < 0) return;
     const segment = visible.slice(runStart, end);
@@ -1877,6 +1897,7 @@ function renderAssistantMarkdown(text, highlights) {
       const className = [
         runHighlight ? 'hl-marker' : '',
         runEmphasis ? 'md-emphasis' : '',
+        runDialogue ? 'md-dialogue' : '',
       ].filter(Boolean).join(' ');
       const escaped = esc(segment);
       html += className ? `<span class="${className}">${escaped}</span>` : escaped;
@@ -1890,11 +1911,13 @@ function renderAssistantMarkdown(text, highlights) {
         runStart = i;
         runEmphasis = emphasized[i];
         runHighlight = highlighted[i];
-      } else if (emphasized[i] !== runEmphasis || highlighted[i] !== runHighlight) {
+        runDialogue = dialogue[i];
+      } else if (emphasized[i] !== runEmphasis || highlighted[i] !== runHighlight || dialogue[i] !== runDialogue) {
         flush(i);
         runStart = i;
         runEmphasis = emphasized[i];
         runHighlight = highlighted[i];
+        runDialogue = dialogue[i];
       }
     } else {
       flush(i);
