@@ -6,6 +6,23 @@
   <title>JSON 阅读器</title>
   <meta name="description" content="导入聊天记录 JSON，以卡片方式阅读，并在本机按提示词相似度自动分组。">
   <meta name="theme-color" content="#246b65">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = 'teal';
+        if (saved === 'paper' || saved === 'navy') theme = saved;
+        else if (saved === 'dark' || saved === 'night') theme = 'dark';
+        else if (!saved || saved === 'auto') theme = prefersDark ? 'dark' : 'teal';
+        document.documentElement.setAttribute('data-theme', theme);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', {
+          teal: '#246b65', paper: '#9a6234', navy: '#244f8f', dark: '#10171a'
+        }[theme]);
+      } catch (_) {}
+    })();
+  </script>
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="style.css">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -24,7 +41,6 @@
         <button id="menu-btn" class="nav-icon-btn" aria-label="打开设置">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
-        <button id="theme-btn" class="nav-icon-btn" aria-label="切换主题"></button>
       </div>
     </nav>
 
@@ -68,6 +84,10 @@
 
     <!-- ========== 详情页 ========== -->
     <section id="page-detail" class="page">
+      <div id="detail-mode-switch" class="detail-mode-switch" role="group" aria-label="详情显示模式">
+        <button type="button" class="detail-mode-btn active" data-detail-mode="card" aria-pressed="true">卡片</button>
+        <button type="button" class="detail-mode-btn" data-detail-mode="reading" aria-pressed="false">阅读</button>
+      </div>
       <div id="detail-wrap"><!-- 动态填充 --></div>
     </section>
 
@@ -83,11 +103,10 @@
 
     <!-- ========== 自动分组预览（确认前不改动文件夹） ========== -->
     <div id="grouping-overlay" class="grouping-overlay" aria-hidden="true">
-      <div class="grouping-panel" role="dialog" aria-modal="true" aria-labelledby="grouping-title">
-        <div class="grouping-header">
-          <div class="grouping-heading">
-            <span class="grouping-kicker">本机计算 · 先预览再确认</span>
-            <h2 id="grouping-title">按提示词自动分组</h2>
+        <div class="grouping-panel" role="dialog" aria-modal="true" aria-labelledby="grouping-title">
+          <div class="grouping-header">
+            <div class="grouping-heading">
+              <h2 id="grouping-title">按提示词自动分组</h2>
           </div>
           <button type="button" id="grouping-close-btn" class="settings-close" aria-label="关闭自动分组">
             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>

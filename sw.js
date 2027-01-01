@@ -4,7 +4,7 @@
    ========================================================== */
 
 // 发版纪律：此处的 VERSION 必须与 app.js 的 APP_VERSION 完全一致。
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const SHELL_CACHE_PREFIX = 'json-reader-shell-';
 const CACHE_NAME = `${SHELL_CACHE_PREFIX}${VERSION}`;
 // 旧版阅读器的程序外壳缓存。数据缓存 jrDataCache 绝不在此列。

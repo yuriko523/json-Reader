@@ -4,7 +4,7 @@
    ========================================================== */
 
 // 发版时请与 sw.js 里的 VERSION 保持一致（见《PWA 更新机制说明》）。
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 // 统一的内联线性图标，避免各平台 Emoji 字体差异造成界面杂乱。
 const UI_ICONS = Object.freeze({
@@ -16,6 +16,7 @@ const UI_ICONS = Object.freeze({
   'library': '<path d="M4 5.5c2.6-.9 5.3-.8 8 .6 2.7-1.4 5.4-1.5 8-.6v12.1c-2.6-.9-5.3-.8-8 .6-2.7-1.4-5.4-1.5-8-.6V5.5Z"/><path d="M12 6.1v12.1"/>',
   'folder': '<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6A2.5 2.5 0 0 1 20.5 9.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/>',
   'folder-plus': '<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6A2.5 2.5 0 0 1 20.5 9.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/><path d="M12 11v5M9.5 13.5h5"/>',
+  'edit': '<path d="M4 20h4l10.3-10.3a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m12.8 8.2 3 3"/>',
   'layers': '<path d="M12 3.5 3.5 8l8.5 4.5L20.5 8 12 3.5Z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>',
   'search': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   'sort': '<path d="M8 4v16M4.5 7.5 8 4l3.5 3.5M16 20V4M12.5 16.5 16 20l3.5-3.5"/>',
@@ -60,10 +61,14 @@ const state = {
   folders: [],       // [{ id, name, itemIndices }]
   activeTab: 'all',  // 'all' | 'folders'
   autoGroupThreshold: 80, // 提示词相似度阈值（百分比）
+  detailMode: 'card', // 'card' 卡片模式 | 'reading' 阅读模式
 };
 
 // 记录列表滚动位置，返回时恢复
 let listScrollPos = null;
+// 文件夹视图的展开状态与滚动位置（进入详情再返回时恢复）
+let folderScrollPos = null;
+const folderExpandedIds = new Set();
 
 // 当前详情页上下文（荧光笔用）
 let detailCtx = { idx: -1 };
@@ -81,7 +86,6 @@ const dom = {
   clearBtn:       $('#clear-btn'),
   backBtn:        $('#back-btn'),
   menuBtn:        $('#menu-btn'),
-  themeBtn:       $('#theme-btn'),
   navTitle:       $('#nav-title'),
   toast:          $('#toast'),
   listWrap:       $('#list-wrap'),
@@ -267,6 +271,9 @@ async function saveState() {
     highlights: state.highlights,
     folders: state.folders,
     autoGroupThreshold: state.autoGroupThreshold,
+    detailMode: state.detailMode,
+    theme: getCurrentTheme(),
+    detailMode: state.detailMode,
   });
 }
 
@@ -280,6 +287,10 @@ async function clearState() {
   state.folders   = [];
   state.activeTab = 'all';
   state.autoGroupThreshold = 80;
+  state.detailMode = 'card';
+  folderExpandedIds.clear();
+  folderScrollPos = null;
+  listScrollPos = null;
   await Storage.clear();
 }
 
@@ -360,6 +371,8 @@ function handleFile(file) {
           // 文件夹与荧光笔用 itemIdx 指向旧记录；覆盖后旧下标失效，必须一并清掉。
           state.folders = [];
           state.highlights = [];
+          folderExpandedIds.clear();
+          folderScrollPos = null;
         } else { // append
           state.items = [...state.items, ...items];
           // fileName 保留原样，不改
@@ -431,7 +444,7 @@ function showPage(pageId) {
 
   const titles = {
     'page-import': 'JSON 阅读器',
-    'page-list':   state.fileName || '列表',
+    'page-list':   'JSON 阅读器',
     'page-detail': '对话详情',
   };
   dom.navTitle.textContent = titles[pageId] || 'JSON 阅读器';
@@ -484,10 +497,6 @@ function renderList() {
       <div class="card-head">
         <span class="card-index">#${displayIdx + 1}</span>
         ${phBadge}
-      </div>`;
-    const footer = `
-      <div class="card-footer">
-        <span class="card-role-badge">${icon('chat')}<span>对话</span></span>
         <span class="card-arrow">${icon('chevron-right')}</span>
       </div>`;
 
@@ -500,7 +509,6 @@ function renderList() {
           ${head}
           <h3 class="card-bookmark">${esc(item.bookmark)}</h3>
           <p class="card-preview">${esc(preview)}</p>
-          ${footer}
         </div>
       `;
     }
@@ -512,7 +520,6 @@ function renderList() {
       <div class="${cardClass}" data-idx="${idx}">
         ${head}
         <p class="card-body-preview">${esc(preview)}</p>
-        ${footer}
       </div>
     `;
   }).join('');
@@ -587,39 +594,56 @@ function renderDetail(index) {
   showPage('page-detail');
   detailCtx = { idx: index };
   const item = state.items[index];
+  const readingMode = state.detailMode === 'reading';
+  const assistantMessages = item.hasMultipleAssistant && Array.isArray(item.assistantList)
+    ? item.assistantList.map(content => content || '[无内容]')
+    : [Array.isArray(item.assistantContent) ? item.assistantContent[0] : (item.assistantContent || '[无内容]')];
+  const multiple = assistantMessages.length > 1;
+
+  dom.detailWrap.classList.toggle('reading-mode', readingMode);
+  document.getElementById('page-detail')?.classList.toggle('reading-view', readingMode);
+  document.querySelectorAll('.detail-mode-btn').forEach(btn => {
+    const active = btn.dataset.detailMode === (readingMode ? 'reading' : 'card');
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
 
   // ── User 部分 ──
+  const bookmarkHtml = item.bookmark
+    ? `<div class="detail-bookmark" contenteditable="true" id="editable-bookmark">${esc(item.bookmark)}</div>
+       <button class="bookmark-save-btn" id="save-bookmark-btn">${icon('bookmark')}<span>保存书签</span></button>`
+    : '';
+  const sectionClass = readingMode ? ' reading-section' : '';
   let html = `
-    <div class="detail-section user-section">
-      <div class="detail-label">${icon('user')}<span>用户 · 提示词</span></div>
-      ${item.bookmark
-        ? `<div class="detail-bookmark" contenteditable="true" id="editable-bookmark">${esc(item.bookmark)}</div>
-           <button class="bookmark-save-btn" id="save-bookmark-btn">${icon('bookmark')}<span>保存书签</span></button>`
-        : ''}
+    <div class="detail-section user-section${sectionClass}">
+      ${readingMode ? '' : `<div class="detail-label">${icon('user')}<span>用户 · 提示词</span></div>`}
+      ${bookmarkHtml}
       <div class="detail-content">${renderWithHighlights(item.userContent || '(空)', index, 'user', null)}</div>
     </div>
   `;
 
-  // ── AI 部分（多条时用分隔线）──
-  if (item.hasMultipleAssistant && Array.isArray(item.assistantList)) {
-    item.assistantList.forEach((content, i) => {
-      html += `
-        ${i > 0 ? '<div class="ai-message-divider"></div>' : ''}
-        <div class="detail-section assistant-section">
-          <div class="detail-label">${icon('sparkles')}<span>AI 助手${item.assistantList.length > 1 ? ` · 消息 ${i + 1}/${item.assistantList.length}` : ''} · 回复</span></div>
-          <div class="detail-content">${renderWithHighlights(content || '[无内容]', index, 'assistant', i)}</div>
-        </div>
-      `;
-    });
-  } else {
-    const content = Array.isArray(item.assistantContent) ? item.assistantContent[0] : item.assistantContent;
+  // ── 阅读模式：角色间的分隔线。单条 AI 明显一些，多条则用弱分隔 + 序号 ──
+  if (readingMode) {
+    html += `<div class="reading-role-divider${multiple ? '' : ' prominent'}" role="separator"></div>`;
+  }
+
+  // ── AI 部分 ──
+  assistantMessages.forEach((content, i) => {
+    if (i > 0) {
+      html += `<div class="ai-message-divider${readingMode ? ' reading-ai-divider' : ''}" role="separator"></div>`;
+    }
     html += `
-      <div class="detail-section assistant-section">
-        <div class="detail-label">${icon('sparkles')}<span>AI 助手 · 回复</span></div>
-        <div class="detail-content">${esc(content || '[无内容]')}</div>
+      <div class="detail-section assistant-section${sectionClass}${readingMode ? ' reading-ai-section' : ''}">
+        ${readingMode && multiple
+          ? `<span class="ai-message-number" aria-label="消息 ${i + 1}/${assistantMessages.length}">${i + 1}/${assistantMessages.length}</span>`
+          : ''}
+        ${readingMode
+          ? ''
+          : `<div class="detail-label">${icon('sparkles')}<span>${multiple ? `AI 助手（消息 ${i + 1}/${assistantMessages.length}）` : 'AI 助手 · 回复'}</span></div>`}
+        <div class="detail-content">${renderWithHighlights(content, index, 'assistant', i)}</div>
       </div>
     `;
-  }
+  });
 
   dom.detailWrap.innerHTML = html;
 
@@ -643,6 +667,16 @@ function renderDetail(index) {
         bookmarkEl.blur();
       }
     });
+  }
+}
+
+function setDetailMode(mode) {
+  if (mode !== 'card' && mode !== 'reading') return;
+  if (state.detailMode === mode) return;
+  state.detailMode = mode;
+  saveState();
+  if (location.hash.startsWith('#/item/') && detailCtx.idx >= 0) {
+    renderDetail(detailCtx.idx);
   }
 }
 
@@ -714,10 +748,7 @@ function renderSettings() {
 
   dom.settingsBody.innerHTML = `
     <div class="settings-header">
-      <div>
-        <span class="settings-kicker">阅读偏好与数据</span>
-        <h2>设置</h2>
-      </div>
+      <h2>设置</h2>
       <button class="settings-close" id="settings-close-btn" aria-label="关闭设置">${icon('close')}</button>
     </div>
     <div class="settings-body">
@@ -726,10 +757,19 @@ function renderSettings() {
         <div class="settings-section-title">搜索记录</div>
         <div class="search-wrap">
           <span class="search-leading-icon">${icon('search')}</span>
-          <input class="search-input" id="search-input" type="search" placeholder="搜索书签、提示词或 AI 回复…">
+          <input class="search-input" id="search-input" type="search" placeholder="多个关键词用空格分隔">
         </div>
-        <div class="search-hint">多个关键词用空格分隔，需同时出现在同一段文字中（AND）</div>
         <div id="search-results" class="search-result-wrap"></div>
+      </div>
+
+      <div class="settings-section-title">阅读主题</div>
+      <div class="theme-grid" role="group" aria-label="阅读主题">
+        ${THEME_OPTIONS.map(theme => `
+          <button type="button" class="theme-option${getCurrentTheme() === theme.id ? ' active' : ''}" data-theme-choice="${theme.id}" aria-pressed="${getCurrentTheme() === theme.id}">
+            <span class="theme-swatch" aria-hidden="true"></span>
+            <span class="theme-option-label">${theme.label}</span>
+            <span class="theme-check">${icon('check')}</span>
+          </button>`).join('')}
       </div>
 
       <div class="settings-section-title">整理与筛选</div>
@@ -749,10 +789,7 @@ function renderSettings() {
       <div class="setting-item" id="settings-grouping-btn">
         <span class="setting-label">
           <span class="icon">${icon('layers')}</span>
-          <span class="setting-label-copy">
-            <span>按提示词自动分组</span>
-            <small>本机计算 · 先预览再确认</small>
-          </span>
+          <span>按提示词自动分组</span>
         </span>
         <button class="setting-btn small" id="grouping-open-btn">开始</button>
       </div>
@@ -811,6 +848,11 @@ function renderSettings() {
 
   // 筛选
   document.getElementById('filter-btn')?.addEventListener('click', toggleFilter);
+
+  // 阅读主题
+  document.querySelectorAll('.theme-option').forEach(btn => {
+    btn.addEventListener('click', () => applyTheme(btn.dataset.themeChoice, true));
+  });
 
   // 自动分组
   document.getElementById('grouping-open-btn')?.addEventListener('click', () => {
@@ -907,6 +949,9 @@ function removeItemFromFolders(idx) {
     f.itemIndices = f.itemIndices.filter(i => i !== idx);
   });
   state.folders = state.folders.filter(f => f.itemIndices.length > 0);
+  for (const id of folderExpandedIds) {
+    if (!state.folders.some(folder => folder.id === id)) folderExpandedIds.delete(id);
+  }
 }
 
 // 卡片长按菜单
@@ -986,23 +1031,31 @@ async function showFolderPicker(itemIdx) {
   }
 }
 
-// 新建文件夹命名弹窗
-function showNewFolderPrompt() {
+// 新建 / 重命名文件夹的命名弹窗
+function showFolderNamePrompt(options = {}) {
+  const renaming = options.mode === 'rename';
+  const initialName = options.initialName || '';
+  const title = renaming ? '重命名文件夹' : '新建文件夹';
+  const confirmLabel = renaming ? '保存' : '创建';
   return new Promise((resolve) => {
     const html = `
-      <div class="modal-icon">${icon('folder-plus')}</div>
-      <h3>新建文件夹</h3>
-      <p>输入文件夹名称</p>
-      <input id="new-folder-input" class="setting-input modal-input" placeholder="例如：工作、学习…" maxlength="30">
+      <div class="modal-icon">${icon(renaming ? 'edit' : 'folder-plus')}</div>
+      <h3>${title}</h3>
+      <input id="new-folder-input" class="setting-input modal-input" placeholder="文件夹名称" maxlength="30" value="${esc(initialName)}">
       <div class="modal-actions">
-        <button class="btn-primary" data-action="confirm">创建</button>
+        <button class="btn-primary" data-action="confirm">${confirmLabel}</button>
         <button class="btn-ghost"  data-action="cancel">取消</button>
       </div>
     `;
     dom.modalBody.innerHTML = html;
     dom.modalOverlay.classList.add('show');
     const input = document.getElementById('new-folder-input');
-    if (input) setTimeout(() => input.focus(), 100);
+    if (input) {
+      setTimeout(() => {
+        input.focus();
+        if (renaming) input.select();
+      }, 100);
+    }
 
     const handler = (e) => {
       const btn = e.target.closest('[data-action]');
@@ -1028,6 +1081,25 @@ function showNewFolderPrompt() {
   });
 }
 
+function showNewFolderPrompt() {
+  return showFolderNamePrompt();
+}
+
+async function renameFolder(folderId) {
+  const folder = state.folders.find(candidate => candidate.id === folderId);
+  if (!folder) return;
+  const name = await showFolderNamePrompt({ mode: 'rename', initialName: folder.name });
+  if (!name || name === folder.name) return;
+  if (state.folders.some(candidate => candidate.id !== folder.id && candidate.name === name)) {
+    showToast('已存在同名文件夹');
+    return;
+  }
+  folder.name = name.slice(0, 30);
+  await saveState();
+  renderList();
+  showToast('文件夹已重命名');
+}
+
 // 文件夹视图渲染（手风琴）
 function renderFolders() {
   const wrap = document.getElementById('folder-wrap');
@@ -1039,6 +1111,7 @@ function renderFolders() {
   }
 
   wrap.innerHTML = state.folders.map(f => {
+    const isExpanded = folderExpandedIds.has(f.id);
     const entries = f.itemIndices
       .map(idx => ({ idx, item: state.items[idx] }))
       .filter(entry => entry.item);
@@ -1060,17 +1133,18 @@ function renderFolders() {
       }).join('');
 
     return `<div class="folder-card">
-      <div class="folder-header" data-folder="${f.id}" role="button" tabindex="0" aria-expanded="false">
+      <div class="folder-header" data-folder="${f.id}" role="button" tabindex="0" aria-expanded="${isExpanded}">
         <span class="folder-title">
           <span class="folder-icon">${icon('folder')}</span>
           <span class="folder-name">${esc(f.name)}</span>
         </span>
         <span class="folder-meta">
           <span class="folder-count">${itemCount} 条</span>
+          <button type="button" class="folder-rename-btn" data-rename-folder="${esc(f.id)}" aria-label="重命名文件夹：${esc(f.name)}" title="重命名">${icon('edit')}</button>
           ${icon('chevron-right', 'folder-chevron')}
         </span>
       </div>
-      <div class="folder-body" id="fb_${f.id}">
+      <div class="folder-body${isExpanded ? ' expanded' : ''}" id="fb_${f.id}">
         <div class="folder-body-inner">${items || '<span class="folder-body-empty">（无记录）</span>'}</div>
       </div>
     </div>`;
@@ -1083,10 +1157,13 @@ function renderFolders() {
       const body = document.getElementById('fb_' + fid);
       if (!body) return;
       const expanded = body.classList.toggle('expanded');
+      if (expanded) folderExpandedIds.add(fid);
+      else folderExpandedIds.delete(fid);
       header.setAttribute('aria-expanded', String(expanded));
     };
     header.addEventListener('click', toggleFolder);
     header.addEventListener('keydown', (event) => {
+      if (event.target.closest('button')) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         toggleFolder();
@@ -1094,12 +1171,28 @@ function renderFolders() {
     });
   });
 
+  // 文件夹重命名（按钮点击不触发展开/收起）
+  wrap.querySelectorAll('.folder-rename-btn').forEach(button => {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      renameFolder(button.dataset.renameFolder);
+    });
+  });
+
   // 点击文件夹内条目跳转
   wrap.querySelectorAll('.folder-item').forEach(el => {
     el.addEventListener('click', () => {
+      folderScrollPos = window.scrollY;
       location.hash = `#/item/${el.dataset.idx}`;
     });
   });
+
+  // 从详情页返回时恢复之前展开的文件夹与滚动位置
+  if (folderScrollPos !== null) {
+    const targetY = folderScrollPos;
+    folderScrollPos = null;
+    requestAnimationFrame(() => window.scrollTo({ top: targetY, left: 0, behavior: 'instant' }));
+  }
 }
 
 // ============================================================
@@ -1632,16 +1725,13 @@ async function applyGroupingPreview() {
   closeGrouping();
   state.activeTab = 'folders';
   listScrollPos = 0;
+  folderScrollPos = null;
+  if (firstFolderId) folderExpandedIds.add(firstFolderId);
   renderList();
   if (firstFolderId) {
     requestAnimationFrame(() => {
-      const body = document.getElementById('fb_' + firstFolderId);
-      if (body) body.classList.add('expanded');
       const header = document.querySelector(`.folder-header[data-folder="${firstFolderId}"]`);
-      if (header) {
-        header.setAttribute('aria-expanded', 'true');
-        header.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      }
+      if (header) header.scrollIntoView({ block: 'start', behavior: 'smooth' });
     });
   }
   showToast(`已归入 ${appliedGroups} 组，共 ${addedLinks} 条卡片关联` + (createdCount ? `（新建 ${createdCount} 个文件夹）` : ''));
@@ -1967,6 +2057,8 @@ async function handleImportBackup(file) {
       state.fileName = data.fileName || '备份恢复';
       state.folders    = incomingFolders;
       state.highlights = incomingHighlights;
+      folderExpandedIds.clear();
+      folderScrollPos = null;
     } else {
       state.items = [...state.items, ...data.items];
       state.folders = [...state.folders, ...incomingFolders];
@@ -1976,8 +2068,10 @@ async function handleImportBackup(file) {
     if (data.fontSize)  state.fontSize  = data.fontSize;
     if (data.filterMode === 'all' || data.filterMode === 'ph') state.filterMode = data.filterMode;
     if (data.autoGroupThreshold != null) state.autoGroupThreshold = clampGroupingThreshold(data.autoGroupThreshold);
+    if (data.detailMode === 'card' || data.detailMode === 'reading') state.detailMode = data.detailMode;
     await saveState();
     applyFontSize(state.fontSize);
+    if (data.theme) applyTheme(resolveThemeId(data.theme), true);
     location.hash = '#/';
     handleRoute();
     closeSettings();
@@ -2185,44 +2279,47 @@ function truncate(str, maxLen) {
 // ============================================================
 // 主题切换
 // ============================================================
-function updateThemeIcon(theme) {
-  const attr = document.documentElement.getAttribute('data-theme');
-  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const isDark = attr === 'dark' || ((!attr || attr === 'auto') && prefersDark);
-  dom.themeBtn.innerHTML = icon(isDark ? 'sun' : 'moon');
-  const label = isDark ? '切换到亮色主题' : '切换到暗色主题';
-  dom.themeBtn.setAttribute('aria-label', label);
-  dom.themeBtn.title = label;
+const THEME_OPTIONS = [
+  { id: 'teal',  label: '青绿', metaColor: '#246b65' },
+  { id: 'paper', label: '纸黄', metaColor: '#9a6234' },
+  { id: 'navy',  label: '深蓝', metaColor: '#244f8f' },
+  { id: 'dark',  label: '夜间', metaColor: '#10171a' },
+];
+
+function resolveThemeId(value) {
+  if (value === 'teal' || value === 'paper' || value === 'navy' || value === 'dark') return value;
+  if (value === 'night') return 'dark';
+  if (!value || value === 'auto') {
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'teal';
+  }
+  // 旧版 light 统一回到默认青绿；无记录时沿用系统深浅色偏好。
+  return 'teal';
 }
 
-function toggleTheme() {
-  const cur = document.documentElement.getAttribute('data-theme');
-  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  let next;
-  if (!cur || cur === 'auto') next = isDark ? 'light' : 'dark';
-  else if (cur === 'dark')    next = 'light';
-  else                        next = 'dark';
+function getCurrentTheme() {
+  return resolveThemeId(document.documentElement.getAttribute('data-theme'));
+}
 
-  document.documentElement.setAttribute('data-theme', next);
-  localStorage.setItem('theme', next);
-  updateThemeIcon(next);
+function updateThemeOptions() {
+  const current = getCurrentTheme();
+  document.querySelectorAll('.theme-option').forEach(btn => {
+    const active = btn.dataset.themeChoice === current;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function applyTheme(themeId, persist) {
+  const id = resolveThemeId(themeId);
+  document.documentElement.setAttribute('data-theme', id);
+  if (persist) localStorage.setItem('theme', id);
+  const theme = THEME_OPTIONS.find(option => option.id === id) || THEME_OPTIONS[0];
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.metaColor);
+  updateThemeOptions();
 }
 
 function initTheme() {
-  const saved = localStorage.getItem('theme');
-  if (saved) {
-    document.documentElement.setAttribute('data-theme', saved);
-    updateThemeIcon(saved);
-  } else {
-    updateThemeIcon('auto');
-  }
-  const media = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-  if (media && media.addEventListener) {
-    media.addEventListener('change', () => {
-      const current = localStorage.getItem('theme');
-      if (!current || current === 'auto') updateThemeIcon('auto');
-    });
-  }
+  applyTheme(resolveThemeId(localStorage.getItem('theme')), true);
 }
 
 // ============================================================
@@ -2355,6 +2452,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       state.highlights = saved.highlights || [];
       state.folders    = saved.folders || [];
       state.autoGroupThreshold = clampGroupingThreshold(saved.autoGroupThreshold);
+      state.detailMode = saved.detailMode === 'reading' ? 'reading' : 'card';
     }
   } catch (err) {
     console.warn('localStorage 加载失败，走空状态:', err);
@@ -2381,8 +2479,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ── 导航 ──
   dom.backBtn.addEventListener('click', () => { location.hash = '#/'; });
-  dom.themeBtn.addEventListener('click', toggleTheme);
   dom.menuBtn.addEventListener('click', openSettings);
+
+  // ── 详情显示模式 ──
+  document.querySelectorAll('.detail-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => setDetailMode(btn.dataset.detailMode));
+  });
 
   // ── 选项卡 ──
   document.querySelectorAll('.tab-btn').forEach(btn => {
