@@ -4,19 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>JSON 阅读器</title>
+  <meta name="description" content="导入聊天记录 JSON，以卡片方式阅读，并在本机按提示词相似度自动分组。">
+  <meta name="theme-color" content="#246b65">
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📄</text></svg>">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-180.png">
 </head>
 <body>
   <div id="app">
 
     <!-- ========== 顶部导航栏 ========== -->
     <nav id="nav-bar">
-      <button id="back-btn" class="nav-icon-btn" aria-label="返回">‹</button>
+      <button id="back-btn" class="nav-icon-btn" aria-label="返回">
+        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
       <span id="nav-title">JSON 阅读器</span>
       <div class="nav-right">
-        <button id="menu-btn" class="nav-icon-btn" aria-label="菜单">☰</button>
+        <button id="menu-btn" class="nav-icon-btn" aria-label="打开设置">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
         <button id="theme-btn" class="nav-icon-btn" aria-label="切换主题"></button>
       </div>
     </nav>
@@ -24,7 +31,9 @@
     <!-- ========== 导入页（空状态） ========== -->
     <section id="page-import" class="page active">
       <div class="empty-state">
-        <div class="empty-icon">📂</div>
+        <div class="empty-icon" aria-hidden="true">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6A2.5 2.5 0 0 1 20.5 9.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/></svg>
+        </div>
         <p class="empty-title">选择 JSON 文件</p>
         <p class="empty-desc">导入手机本地的聊天记录文件，以列表形式浏览</p>
         <button id="import-btn" class="primary-btn">选择文件</button>
@@ -36,12 +45,19 @@
     <section id="page-list" class="page">
       <!-- 选项卡 -->
       <div id="tab-bar">
-        <button class="tab-btn active" data-tab="all">📋 全部记录</button>
-        <button class="tab-btn" data-tab="folders">📁 文件夹</button>
+        <button class="tab-btn active" data-tab="all">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5c2.6-.9 5.3-.8 8 .6 2.7-1.4 5.4-1.5 8-.6v12.1c-2.6-.9-5.3-.8-8 .6-2.7-1.4-5.4-1.5-8-.6V5.5Z"/><path d="M12 6.1v12.1"/></svg>
+          <span>全部记录</span>
+        </button>
+        <button class="tab-btn" data-tab="folders">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6A2.5 2.5 0 0 1 20.5 9.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/></svg>
+          <span>文件夹</span>
+        </button>
       </div>
       <div id="list-toolbar">
         <span id="list-count"></span>
         <div class="toolbar-actions">
+          <button id="autogroup-btn" class="text-btn" title="按提示词相似度自动分组">自动分组</button>
           <button id="clear-btn" class="text-btn text-btn-danger">清空</button>
           <button id="reimport-btn" class="text-btn">重新选择</button>
         </div>
@@ -65,11 +81,32 @@
       <div class="settings-panel" id="settings-body"><!-- 动态填充 --></div>
     </div>
 
+    <!-- ========== 自动分组预览（确认前不改动文件夹） ========== -->
+    <div id="grouping-overlay" class="grouping-overlay" aria-hidden="true">
+      <div class="grouping-panel" role="dialog" aria-modal="true" aria-labelledby="grouping-title">
+        <div class="grouping-header">
+          <div class="grouping-heading">
+            <span class="grouping-kicker">本机计算 · 先预览再确认</span>
+            <h2 id="grouping-title">按提示词自动分组</h2>
+          </div>
+          <button type="button" id="grouping-close-btn" class="settings-close" aria-label="关闭自动分组">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="grouping-body" id="grouping-body"><!-- 动态填充 --></div>
+      </div>
+    </div>
+
     <!-- ========== 一键回顶按钮 ========== -->
-    <button id="scroll-top-btn" class="scroll-top-btn">⬆</button>
+    <button id="scroll-top-btn" class="scroll-top-btn" aria-label="回到顶部">
+      <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+    </button>
 
     <!-- ========== 荧光笔按钮 ========== -->
-    <button id="hl-float-btn" class="hl-float-btn">🖍 荧光笔</button>
+    <button id="hl-float-btn" class="hl-float-btn">
+      <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 4.5 5 5L9 20H4v-5L14.5 4.5Z"/><path d="m12 7 5 5"/></svg>
+      <span>荧光笔</span>
+    </button>
 
   </div>
 
@@ -79,6 +116,7 @@
   <!-- Toast 消息 -->
   <div id="toast" class="toast" role="alert"></div>
 
+  <script src="grouping-core.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

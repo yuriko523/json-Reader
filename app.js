@@ -3,6 +3,50 @@
    纯前端 SPA · Hash 路由 · localStorage 持久化 · 零依赖
    ========================================================== */
 
+// 发版时请与 sw.js 里的 VERSION 保持一致（见《PWA 更新机制说明》）。
+const APP_VERSION = '1.3.0';
+
+// 统一的内联线性图标，避免各平台 Emoji 字体差异造成界面杂乱。
+const UI_ICONS = Object.freeze({
+  'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+  'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+  'menu': '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  'moon': '<path d="M20.7 14.3A8.5 8.5 0 0 1 9.7 3.3a8.5 8.5 0 1 0 11 11Z"/>',
+  'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
+  'library': '<path d="M4 5.5c2.6-.9 5.3-.8 8 .6 2.7-1.4 5.4-1.5 8-.6v12.1c-2.6-.9-5.3-.8-8 .6-2.7-1.4-5.4-1.5-8-.6V5.5Z"/><path d="M12 6.1v12.1"/>',
+  'folder': '<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6A2.5 2.5 0 0 1 20.5 9.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/>',
+  'folder-plus': '<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6A2.5 2.5 0 0 1 20.5 9.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/><path d="M12 11v5M9.5 13.5h5"/>',
+  'layers': '<path d="M12 3.5 3.5 8l8.5 4.5L20.5 8 12 3.5Z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>',
+  'search': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  'sort': '<path d="M8 4v16M4.5 7.5 8 4l3.5 3.5M16 20V4M12.5 16.5 16 20l3.5-3.5"/>',
+  'filter': '<path d="M4 5h16l-6.2 7.2v5.3l-3.6 2v-7.3L4 5Z"/>',
+  'hash': '<path d="M9.5 4 7.8 20M16.2 4l-1.7 16M4.5 9h15M3.8 15h15"/>',
+  'arrow-up': '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  'download': '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+  'upload': '<path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19.5h14"/>',
+  'trash': '<path d="M4.5 7h15M9 7V4.5h6V7M7 7l.8 12h8.4L17 7M10 10.5v5.5M14 10.5v5.5"/>',
+  'chat': '<path d="M5 5.5h14A1.5 1.5 0 0 1 20.5 7v8a1.5 1.5 0 0 1-1.5 1.5h-8l-4.5 3v-3H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z"/>',
+  'user': '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.4-3.8 2.8-6 7-6s6.6 2.2 7 6"/>',
+  'sparkles': '<path d="m11 3 1.7 4.6L17.3 9.3l-4.6 1.7L11 15.6l-1.7-4.6L4.7 9.3l4.6-1.7L11 3Z"/><path d="m18.3 14.2.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1Z"/>',
+  'bookmark': '<path d="M6.5 4h11v16L12 16.5 6.5 20V4Z"/>',
+  'star': '<path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.8l5.9-.8L12 3.6Z"/>',
+  'close': '<path d="m6 6 12 12M18 6 6 18"/>',
+  'move': '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>',
+  'plus': '<path d="M12 5v14M5 12h14"/>',
+  'check': '<path d="m5 12.5 4.5 4.5L19 6.5"/>',
+  'more': '<circle cx="5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.3" fill="currentColor" stroke="none"/>',
+  'inbox': '<path d="M4.5 5.5h15l1.5 8.5v4A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5v-4l1.5-8Z"/><path d="M3 14h5l1 2h6l1-2h5"/>',
+  'highlighter': '<path d="m14.5 4.5 5 5L9 20H4v-5L14.5 4.5Z"/><path d="m12 7 5 5"/>',
+  'refresh': '<path d="M20 11a8 8 0 0 0-14.7-4.4L4 8M4 4v4h4M4 13a8 8 0 0 0 14.7 4.4L20 16M20 20v-4h-4"/>',
+  'warning': '<path d="M12 4 3 20h18L12 4Z"/><path d="M12 9v5M12 17.2v.2"/>',
+  'file': '<path d="M6 3.5h7l5 5V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20V3.5Z"/><path d="M13 3.5v5h5M9 13h6M9 16.5h4.5"/>',
+  'type': '<path d="M5 6h14M12 6v13M8.5 19h7"/>',
+});
+
+function icon(name, className) {
+  return `<svg class="ui-icon${className ? ' ' + className : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${UI_ICONS[name] || ''}</svg>`;
+}
+
 // ============================================================
 // 状态
 // ============================================================
@@ -15,6 +59,7 @@ const state = {
   highlights: [],    // [{ itemIdx, source, start, end, color }]
   folders: [],       // [{ id, name, itemIndices }]
   activeTab: 'all',  // 'all' | 'folders'
+  autoGroupThreshold: 80, // 提示词相似度阈值（百分比）
 };
 
 // 记录列表滚动位置，返回时恢复
@@ -50,6 +95,9 @@ const dom = {
   backupInput:    $('#backup-input'),
   hlBtn:          $('#hl-float-btn'),
   folderWrap:     $('#folder-wrap'),
+  autoGroupBtn:   $('#autogroup-btn'),
+  groupingOverlay:$('#grouping-overlay'),
+  groupingBody:   $('#grouping-body'),
 };
 
 // ============================================================
@@ -190,17 +238,17 @@ async function testStorage() {
     await Storage.save(testVal);
     const loaded = await Storage.load();
     if (loaded && loaded.items && loaded.items[0].userContent === '诊断测试') {
-      showToast('✅ 存储正常');
+      showToast('存储正常');
       await Storage.clear();
       console.log('[存储] 诊断测试通过');
       return true;
     } else {
-      showToast('❌ 存储异常，连电脑看 Console');
+      showToast('存储异常，请查看浏览器控制台');
       console.error('[存储] 诊断失败: 读出:', loaded);
       return false;
     }
   } catch (err) {
-    showToast('❌ 存储错误: ' + err.message);
+    showToast('存储错误：' + err.message);
     console.error('[存储] 诊断异常:', err);
     return false;
   }
@@ -218,6 +266,7 @@ async function saveState() {
     filterMode: state.filterMode,
     highlights: state.highlights,
     folders: state.folders,
+    autoGroupThreshold: state.autoGroupThreshold,
   });
 }
 
@@ -230,6 +279,7 @@ async function clearState() {
   state.highlights = [];
   state.folders   = [];
   state.activeTab = 'all';
+  state.autoGroupThreshold = 80;
   await Storage.clear();
 }
 
@@ -307,6 +357,9 @@ function handleFile(file) {
         if (action === 'overwrite') {
           state.items    = items;
           state.fileName = file.name;
+          // 文件夹与荧光笔用 itemIdx 指向旧记录；覆盖后旧下标失效，必须一并清掉。
+          state.folders = [];
+          state.highlights = [];
         } else { // append
           state.items = [...state.items, ...items];
           // fileName 保留原样，不改
@@ -416,15 +469,27 @@ function renderList() {
 
   const sorted = getSortedItems();
   if (state.filterMode === 'ph') {
-    dom.listCount.textContent = `⭐ ${sorted.length}/${state.items.length} 条`;
+    dom.listCount.textContent = `仅 ph · ${sorted.length}/${state.items.length} 条`;
   } else {
     dom.listCount.textContent = `共 ${state.items.length} 条记录`;
   }
 
   dom.listWrap.innerHTML = sorted.map(({ item, idx }, displayIdx) => {
     const hasBookmark = !!item.bookmark;
-    const phStar = item.hasPHMarker ? '<span class="card-ph-star">⭐</span>' : '';
-    const cardClass = `list-card${hasBookmark ? ' has-bookmark' : ''}`;
+    const phBadge = item.hasPHMarker
+      ? `<span class="card-ph-badge" title="带 ph 标注">${icon('star')}<span>ph</span></span>`
+      : '';
+    const cardClass = `list-card${hasBookmark ? ' has-bookmark' : ''}${item.hasPHMarker ? ' has-ph' : ''}`;
+    const head = `
+      <div class="card-head">
+        <span class="card-index">#${displayIdx + 1}</span>
+        ${phBadge}
+      </div>`;
+    const footer = `
+      <div class="card-footer">
+        <span class="card-role-badge">${icon('chat')}<span>对话</span></span>
+        <span class="card-arrow">${icon('chevron-right')}</span>
+      </div>`;
 
     if (hasBookmark) {
       const preview = item.userContent
@@ -432,14 +497,10 @@ function renderList() {
         : '';
       return `
         <div class="${cardClass}" data-idx="${idx}">
-          ${phStar}
-          <span class="card-index">#${displayIdx + 1}</span>
-          <span class="card-bookmark">${esc(item.bookmark)}</span>
-          <span class="card-preview">${esc(preview)}</span>
-          <div class="card-footer">
-            <span class="card-role-badge">🔄 对话</span>
-            <span class="card-arrow">›</span>
-          </div>
+          ${head}
+          <h3 class="card-bookmark">${esc(item.bookmark)}</h3>
+          <p class="card-preview">${esc(preview)}</p>
+          ${footer}
         </div>
       `;
     }
@@ -449,13 +510,9 @@ function renderList() {
       : '(空)';
     return `
       <div class="${cardClass}" data-idx="${idx}">
-        ${phStar}
-        <span class="card-index">#${displayIdx + 1}</span>
-        <span class="card-body-preview">${esc(preview)}</span>
-        <div class="card-footer">
-          <span class="card-role-badge">🔄 对话</span>
-          <span class="card-arrow">›</span>
-        </div>
+        ${head}
+        <p class="card-body-preview">${esc(preview)}</p>
+        ${footer}
       </div>
     `;
   }).join('');
@@ -534,10 +591,10 @@ function renderDetail(index) {
   // ── User 部分 ──
   let html = `
     <div class="detail-section user-section">
-      <div class="detail-label">🧑 用户 · 提示词</div>
+      <div class="detail-label">${icon('user')}<span>用户 · 提示词</span></div>
       ${item.bookmark
         ? `<div class="detail-bookmark" contenteditable="true" id="editable-bookmark">${esc(item.bookmark)}</div>
-           <button class="bookmark-save-btn" id="save-bookmark-btn">💾 保存书签</button>`
+           <button class="bookmark-save-btn" id="save-bookmark-btn">${icon('bookmark')}<span>保存书签</span></button>`
         : ''}
       <div class="detail-content">${renderWithHighlights(item.userContent || '(空)', index, 'user', null)}</div>
     </div>
@@ -549,7 +606,7 @@ function renderDetail(index) {
       html += `
         ${i > 0 ? '<div class="ai-message-divider"></div>' : ''}
         <div class="detail-section assistant-section">
-          <div class="detail-label">🤖 AI 助手${item.assistantList.length > 1 ? ` · 消息 ${i + 1}/${item.assistantList.length}` : ''} · 回复</div>
+          <div class="detail-label">${icon('sparkles')}<span>AI 助手${item.assistantList.length > 1 ? ` · 消息 ${i + 1}/${item.assistantList.length}` : ''} · 回复</span></div>
           <div class="detail-content">${renderWithHighlights(content || '[无内容]', index, 'assistant', i)}</div>
         </div>
       `;
@@ -558,7 +615,7 @@ function renderDetail(index) {
     const content = Array.isArray(item.assistantContent) ? item.assistantContent[0] : item.assistantContent;
     html += `
       <div class="detail-section assistant-section">
-        <div class="detail-label">🤖 AI 助手 · 回复</div>
+        <div class="detail-label">${icon('sparkles')}<span>AI 助手 · 回复</span></div>
         <div class="detail-content">${esc(content || '[无内容]')}</div>
       </div>
     `;
@@ -610,7 +667,7 @@ function showModal(html) {
 
 function showImportOptions(existingCount) {
   return showModal(`
-    <div class="modal-icon">📥</div>
+    <div class="modal-icon">${icon('inbox')}</div>
     <h3>已有 ${existingCount} 条记录</h3>
     <p>新文件要如何处理？</p>
     <div class="modal-actions">
@@ -623,7 +680,7 @@ function showImportOptions(existingCount) {
 
 function showClearConfirm(count) {
   return showModal(`
-    <div class="modal-icon">🗑</div>
+    <div class="modal-icon danger">${icon('trash')}</div>
     <h3>确定要清除全部 ${count} 条记录吗？</h3>
     <p class="modal-warning">此操作不可撤销</p>
     <div class="modal-actions">
@@ -635,7 +692,7 @@ function showClearConfirm(count) {
 
 function confirmDeleteItem(index) {
   return showModal(`
-    <div class="modal-icon">🗑</div>
+    <div class="modal-icon danger">${icon('trash')}</div>
     <h3>确定要删除第 ${index + 1} 条记录吗？</h3>
     <p class="modal-warning">此操作不可撤销</p>
     <div class="modal-actions">
@@ -649,8 +706,7 @@ function confirmDeleteItem(index) {
 // 设置面板
 // ============================================================
 function renderSettings() {
-  const orderLabel = state.sortOrder === 'asc' ? '↑ 正序' : '↓ 倒序';
-  const orderIcon  = state.sortOrder === 'asc' ? '↑' : '↓';
+  const orderLabel = state.sortOrder === 'asc' ? '正序' : '倒序';
   const size = state.fontSize || 'medium';
   const sizeHtml = ['small','medium','large','xlarge'].map(s =>
     `<button class="setting-btn small size-btn${s === size ? ' active' : ''}" data-size="${s}">${FONT_LABELS[s]}</button>`
@@ -658,68 +714,91 @@ function renderSettings() {
 
   dom.settingsBody.innerHTML = `
     <div class="settings-header">
-      <h2>设置</h2>
-      <button class="settings-close" id="settings-close-btn">✕</button>
+      <div>
+        <span class="settings-kicker">阅读偏好与数据</span>
+        <h2>设置</h2>
+      </div>
+      <button class="settings-close" id="settings-close-btn" aria-label="关闭设置">${icon('close')}</button>
     </div>
     <div class="settings-body">
       <!-- 搜索 -->
-      <div class="search-wrap">
-        <input class="search-input" id="search-input" type="search" placeholder="🔍 搜索关键词…">
+      <div class="settings-search-section">
+        <div class="settings-section-title">搜索记录</div>
+        <div class="search-wrap">
+          <span class="search-leading-icon">${icon('search')}</span>
+          <input class="search-input" id="search-input" type="search" placeholder="搜索书签、提示词或 AI 回复…">
+        </div>
+        <div class="search-hint">多个关键词用空格分隔，需同时出现在同一段文字中（AND）</div>
+        <div id="search-results" class="search-result-wrap"></div>
       </div>
-      <div id="search-results" class="search-result-wrap"></div>
 
+      <div class="settings-section-title">整理与筛选</div>
       <!-- 排序 -->
       <div class="setting-item" id="sort-toggle">
-        <span class="setting-label"><span class="icon">${orderIcon}</span> 排序方式</span>
+        <span class="setting-label"><span class="icon">${icon('sort')}</span><span>排序方式</span></span>
         <button class="setting-btn small" id="sort-btn">${orderLabel}</button>
       </div>
 
       <!-- 筛选 -->
       <div class="setting-item" id="filter-toggle">
-        <span class="setting-label"><span class="icon">🔍</span> 筛选</span>
-        <button class="setting-btn small" id="filter-btn">${state.filterMode === 'ph' ? '⭐ 仅 ph' : '📋 全部'}</button>
+        <span class="setting-label"><span class="icon">${icon('filter')}</span><span>筛选</span></span>
+        <button class="setting-btn small" id="filter-btn">${state.filterMode === 'ph' ? '仅 ph' : '全部'}</button>
+      </div>
+
+      <!-- 自动分组 -->
+      <div class="setting-item" id="settings-grouping-btn">
+        <span class="setting-label">
+          <span class="icon">${icon('layers')}</span>
+          <span class="setting-label-copy">
+            <span>按提示词自动分组</span>
+            <small>本机计算 · 先预览再确认</small>
+          </span>
+        </span>
+        <button class="setting-btn small" id="grouping-open-btn">开始</button>
       </div>
 
       <!-- 字号 -->
       <div class="setting-item">
-        <span class="setting-label"><span class="icon">Aa</span> 字号</span>
-        <div style="display:flex;gap:4px">${sizeHtml}</div>
+        <span class="setting-label"><span class="icon">${icon('type')}</span><span>正文字号</span></span>
+        <div class="size-btn-group">${sizeHtml}</div>
       </div>
 
       <!-- 跳转编号 -->
       <div class="setting-item">
-        <span class="setting-label"><span class="icon">🔢</span> 跳转到编号</span>
-        <div style="display:flex;gap:6px;align-items:center">
+        <span class="setting-label"><span class="icon">${icon('hash')}</span><span>跳到编号</span></span>
+        <div class="jump-control">
           <input class="setting-input" id="jump-input" type="number" min="1" max="${state.items.length}" placeholder="1-${state.items.length}">
-          <button class="setting-btn small" id="jump-btn">GO</button>
+          <button class="setting-btn small" id="jump-btn">前往</button>
         </div>
       </div>
 
       <!-- 回顶 -->
-      <div class="setting-item" id="scroll-top-item">
-        <span class="setting-label"><span class="icon">⬆</span> 回到顶部</span>
+      <div class="setting-item clickable" id="scroll-top-item">
+        <span class="setting-label"><span class="icon">${icon('arrow-up')}</span><span>回到顶部</span></span>
       </div>
 
+      <div class="settings-section-title">数据与备份</div>
       <!-- 导出备份 -->
-      <div class="setting-item" id="export-btn">
-        <span class="setting-label"><span class="icon">📤</span> 导出备份</span>
+      <div class="setting-item clickable" id="export-btn">
+        <span class="setting-label"><span class="icon">${icon('download')}</span><span>导出备份</span></span>
+        <span class="setting-row-arrow">${icon('chevron-right')}</span>
       </div>
 
       <!-- 导入备份 -->
-      <div class="setting-item" id="import-backup-btn">
-        <span class="setting-label"><span class="icon">📥</span> 导入备份</span>
+      <div class="setting-item clickable" id="import-backup-btn">
+        <span class="setting-label"><span class="icon">${icon('upload')}</span><span>导入备份</span></span>
+        <span class="setting-row-arrow">${icon('chevron-right')}</span>
       </div>
 
       <!-- 清空 -->
-      <div class="setting-item" id="settings-clear-btn">
-        <span class="setting-label"><span class="icon">🗑</span> 清空全部记录</span>
+      <div class="setting-item clickable danger" id="settings-clear-btn">
+        <span class="setting-label"><span class="icon">${icon('trash')}</span><span>清空全部记录</span></span>
       </div>
 
       <!-- 关于 -->
-      <div class="setting-item" style="border-top:1px solid var(--border);margin-top:8px">
-        <span class="setting-label" style="color:var(--text-secondary);font-size:0.8125rem">
-          JSON 阅读器 v1.2 · 数据存储在本地
-        </span>
+      <div class="settings-about">
+        <span class="settings-about-brand">${icon('library')}<span>JSON 阅读器</span></span>
+        <span>v${APP_VERSION} · 全部数据保存在本机</span>
       </div>
     </div>
   `;
@@ -732,6 +811,12 @@ function renderSettings() {
 
   // 筛选
   document.getElementById('filter-btn')?.addEventListener('click', toggleFilter);
+
+  // 自动分组
+  document.getElementById('grouping-open-btn')?.addEventListener('click', () => {
+    closeSettings();
+    openGrouping();
+  });
 
   // 字号
   document.querySelectorAll('.size-btn').forEach(btn => {
@@ -782,9 +867,9 @@ function closeSettings() {
 }
 
 function closeSettingsOnOutsideTap() {
-  dom.settingsOverlay.addEventListener('click', (e) => {
+  dom.settingsOverlay.onclick = (e) => {
     if (e.target === dom.settingsOverlay) closeSettings();
-  });
+  };
 }
 
 // ============================================================
@@ -827,12 +912,12 @@ function removeItemFromFolders(idx) {
 // 卡片长按菜单
 function showCardMenu(index) {
   return showModal(`
-    <div class="modal-icon">📋</div>
+    <div class="modal-icon">${icon('more')}</div>
     <h3>操作</h3>
     <p>#${index + 1} ${truncate(state.items[index]?.bookmark || state.items[index]?.userContent || '', 30)}</p>
     <div class="modal-actions">
-      <button class="btn-danger"  data-action="delete">🗑 删除此条</button>
-      <button class="btn-primary" data-action="folder">📁 加入文件夹</button>
+      <button class="btn-danger"  data-action="delete">删除此条</button>
+      <button class="btn-primary" data-action="folder">加入文件夹</button>
       <button class="btn-ghost"   data-action="cancel">取消</button>
     </div>
   `);
@@ -847,20 +932,21 @@ async function showFolderPicker(itemIdx) {
   let done = false;
   while (!done) {
     const folderList = state.folders.map(f => `
-      <label style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
-        <input type="checkbox" class="folder-cb" value="${f.id}" ${selected.has(f.id) ? 'checked' : ''}>
-        <span style="font-size:0.9375rem">📁 ${esc(f.name)} <span style="color:var(--text-secondary);font-size:0.8125rem">(${f.itemIndices.length}条)</span></span>
+      <label class="folder-pick-item">
+        <input type="checkbox" class="folder-cb" value="${esc(f.id)}" ${selected.has(f.id) ? 'checked' : ''}>
+        <span class="folder-pick-icon">${icon('folder')}</span>
+        <span class="folder-pick-name">${esc(f.name)}<small>${f.itemIndices.length} 条</small></span>
       </label>
     `).join('');
 
     const html = `
-      <div class="modal-icon">📁</div>
+      <div class="modal-icon">${icon('folder')}</div>
       <h3>加入文件夹</h3>
-      <div style="text-align:left;max-height:250px;overflow-y:auto;margin-bottom:12px">
-        ${folderList || '<p style="color:var(--text-secondary);font-size:0.875rem;padding:12px 0">还没有文件夹，新建一个吧</p>'}
+      <div class="folder-pick-list">
+        ${folderList || '<p class="folder-pick-empty">还没有文件夹，新建一个吧</p>'}
       </div>
       <div class="modal-actions">
-        <button class="btn-primary" data-action="new">＋ 新建文件夹</button>
+        <button class="btn-secondary" data-action="new">新建文件夹</button>
         <button class="btn-primary" data-action="confirm">确定</button>
         <button class="btn-ghost"  data-action="cancel">取消</button>
       </div>
@@ -904,10 +990,10 @@ async function showFolderPicker(itemIdx) {
 function showNewFolderPrompt() {
   return new Promise((resolve) => {
     const html = `
-      <div class="modal-icon">📁</div>
+      <div class="modal-icon">${icon('folder-plus')}</div>
       <h3>新建文件夹</h3>
       <p>输入文件夹名称</p>
-      <input id="new-folder-input" class="setting-input" style="width:100%;box-sizing:border-box;margin-bottom:12px" placeholder="例如：工作、学习…" maxlength="30">
+      <input id="new-folder-input" class="setting-input modal-input" placeholder="例如：工作、学习…" maxlength="30">
       <div class="modal-actions">
         <button class="btn-primary" data-action="confirm">创建</button>
         <button class="btn-ghost"  data-action="cancel">取消</button>
@@ -948,41 +1034,63 @@ function renderFolders() {
   if (!wrap) return;
 
   if (state.folders.length === 0) {
-    wrap.innerHTML = `<div class="empty-state" style="min-height:30vh"><div class="empty-icon">📁</div><p class="empty-title">还没有文件夹</p><p class="empty-desc">长按记录卡片可以创建文件夹</p></div>`;
+    wrap.innerHTML = `<div class="empty-state folder-empty-state"><div class="empty-icon">${icon('folder')}</div><p class="empty-title">还没有文件夹</p><p class="empty-desc">长按记录卡片（电脑上右键）即可新建文件夹或把卡片加入分组</p></div>`;
     return;
   }
 
   wrap.innerHTML = state.folders.map(f => {
-    const items = f.itemIndices
-      .map(idx => state.items[idx])
-      .filter(Boolean)
-      .map((item, i) => {
-        const preview = item.bookmark || truncate(item.userContent || '(空)', 40);
-        const phStar = item.hasPHMarker ? '⭐ ' : '';
-        const realIdx = f.itemIndices.filter(idx => state.items[idx])[i];
+    const entries = f.itemIndices
+      .map(idx => ({ idx, item: state.items[idx] }))
+      .filter(entry => entry.item);
+    const itemCount = entries.length;
+    const items = entries
+      .map(({ idx: realIdx, item }) => {
+        const title = item.bookmark || truncate(item.userContent || '(空)', 48);
+        const sub = item.bookmark && item.userContent
+          ? truncate(item.userContent.replace(/\s+/g, ' '), 60)
+          : '';
+        const phBadge = item.hasPHMarker
+          ? `<span class="folder-ph-badge" title="带 ph 标注">${icon('star')}<span>ph</span></span>`
+          : '';
         return `<div class="folder-item" data-idx="${realIdx}">
-          <div class="folder-item-preview">${phStar}${esc(preview)}</div>
+          <div class="folder-item-preview">${phBadge}<span>${esc(title)}</span></div>
+          ${sub ? `<div class="folder-item-sub">${esc(sub)}</div>` : ''}
           <div class="folder-item-meta">#${(state.sortOrder === 'asc' ? realIdx + 1 : state.items.length - realIdx)}</div>
         </div>`;
       }).join('');
 
     return `<div class="folder-card">
-      <div class="folder-header" data-folder="${f.id}">
-        <span class="folder-name">📁 ${esc(f.name)}</span>
-        <span class="folder-meta">${items.length} 条 ▸</span>
+      <div class="folder-header" data-folder="${f.id}" role="button" tabindex="0" aria-expanded="false">
+        <span class="folder-title">
+          <span class="folder-icon">${icon('folder')}</span>
+          <span class="folder-name">${esc(f.name)}</span>
+        </span>
+        <span class="folder-meta">
+          <span class="folder-count">${itemCount} 条</span>
+          ${icon('chevron-right', 'folder-chevron')}
+        </span>
       </div>
       <div class="folder-body" id="fb_${f.id}">
-        <div class="folder-body-inner">${items || '<span style="color:var(--text-secondary);font-size:0.875rem">（无记录）</span>'}</div>
+        <div class="folder-body-inner">${items || '<span class="folder-body-empty">（无记录）</span>'}</div>
       </div>
     </div>`;
   }).join('');
 
   // 手风琴展开/折叠
   wrap.querySelectorAll('.folder-header').forEach(header => {
-    header.addEventListener('click', () => {
+    const toggleFolder = () => {
       const fid = header.dataset.folder;
       const body = document.getElementById('fb_' + fid);
-      if (body) body.classList.toggle('expanded');
+      if (!body) return;
+      const expanded = body.classList.toggle('expanded');
+      header.setAttribute('aria-expanded', String(expanded));
+    };
+    header.addEventListener('click', toggleFolder);
+    header.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        toggleFolder();
+      }
     });
   });
 
@@ -991,6 +1099,623 @@ function renderFolders() {
     el.addEventListener('click', () => {
       location.hash = `#/item/${el.dataset.idx}`;
     });
+  });
+}
+
+// ============================================================
+// 提示词自动分组
+// 预览阶段只改内存中的 grouping.groups；点“确认”后才写入 state.folders。
+// ============================================================
+const AUTO_GROUP_CONFIRM_COUNT = 600;
+const grouping = {
+  requestId: 0,
+  worker: null,
+  status: 'idle',       // idle | preparing | running | confirm | ready | empty | error
+  thresholdPercent: 80, // 当前预览实际使用的阈值
+  pendingThreshold: 80, // 滑块显示、尚未计算的阈值
+  groups: [],           // [{ name, indices, destination, adjusted, minSimilarity, averageSimilarity }]
+  result: null,
+  progress: { checked: 0, total: 0 },
+  error: '',
+};
+
+function clampGroupingThreshold(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 80;
+  return Math.max(50, Math.min(100, Math.round(number)));
+}
+
+function hasGroupingPrompt(item) {
+  return !!(item && typeof item.userContent === 'string' && item.userContent.trim());
+}
+
+function groupingDisplayNumber(idx) {
+  return state.sortOrder === 'asc' ? idx + 1 : state.items.length - idx;
+}
+
+function groupingCardTitle(item, maxLen) {
+  const source = ((item && item.bookmark) || (item && item.userContent) || '').trim();
+  return truncate(source || '(空)', maxLen || 32);
+}
+
+function autoGroupName(usedNames) {
+  let n = 1;
+  let name;
+  do {
+    name = `自动分组 ${String(n).padStart(2, '0')}`;
+    n++;
+  } while (usedNames.has(name));
+  return name;
+}
+
+function stopGroupingWorker() {
+  if (grouping.worker) {
+    try { grouping.worker.terminate(); } catch (_) {}
+    grouping.worker = null;
+  }
+}
+
+function openGrouping() {
+  if (state.items.length < 2) {
+    showToast('至少需要 2 条记录才能自动分组');
+    return;
+  }
+  closeSettings();
+  grouping.thresholdPercent = clampGroupingThreshold(state.autoGroupThreshold);
+  grouping.pendingThreshold = grouping.thresholdPercent;
+  grouping.groups = [];
+  grouping.result = null;
+  grouping.error = '';
+  grouping.progress = { checked: 0, total: 0 };
+  grouping.status = 'idle';
+  dom.groupingOverlay.classList.add('show');
+  dom.groupingOverlay.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('grouping-open');
+  renderGroupingShell();
+  startGroupingCompute(false);
+  setTimeout(() => document.getElementById('grouping-close-btn')?.focus(), 80);
+}
+
+function closeGrouping() {
+  grouping.requestId++;
+  stopGroupingWorker();
+  grouping.status = 'idle';
+  dom.groupingOverlay.classList.remove('show');
+  dom.groupingOverlay.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('grouping-open');
+  setTimeout(() => { if (!dom.groupingOverlay.classList.contains('show')) dom.groupingBody.innerHTML = ''; }, 220);
+}
+
+function renderGroupingShell() {
+  const threshold = grouping.pendingThreshold;
+  dom.groupingBody.innerHTML = `
+    <section class="grouping-intro">
+      <p>只比较每张卡片里「用户 · 提示词」的正文，不读取书签和 AI 回复。相似度使用本机运行的编辑距离算法，提示词不会上传。</p>
+      <p>下方只是预览：点「确认归入文件夹」之前，不会改动任何文件夹。</p>
+    </section>
+
+    <section class="grouping-controls" aria-label="相似度阈值">
+      <div class="grouping-threshold-head">
+        <label for="grouping-threshold">相似度阈值</label>
+        <output id="grouping-threshold-value" for="grouping-threshold">${threshold}%</output>
+      </div>
+      <input type="range" id="grouping-threshold" min="50" max="100" step="1" value="${threshold}" aria-label="相似度阈值">
+      <p class="grouping-help">数值越高越严格。只有同一组内任意两张卡片的相似度都达到阈值时才会自动成组，避免 A≈B、B≈C 就把 A 和 C 连成一组。</p>
+      <div class="grouping-control-actions">
+        <span id="grouping-threshold-hint" class="grouping-threshold-hint" aria-live="polite"></span>
+        <button type="button" id="grouping-recompute-btn" class="grouping-secondary-btn" data-group-action="recompute">重新计算</button>
+      </div>
+    </section>
+
+    <div id="grouping-status" class="grouping-status" aria-live="polite"></div>
+    <div id="grouping-preview" class="grouping-preview"></div>
+  `;
+  renderGroupingStatus();
+  renderGroupingPreview();
+}
+
+function renderGroupingStatus() {
+  const statusEl = document.getElementById('grouping-status');
+  if (!statusEl) return;
+  if (grouping.status === 'preparing' || grouping.status === 'running') {
+    const pct = grouping.progress.total > 0
+      ? Math.min(100, Math.floor(grouping.progress.checked / grouping.progress.total * 100))
+      : 0;
+    statusEl.innerHTML = `
+      <div class="grouping-progress-block">
+        <div class="grouping-progress-head">
+          <span>正在本机比较提示词…</span>
+          <span id="grouping-progress-percent">${pct}%</span>
+        </div>
+        <div class="grouping-progress-track" id="grouping-progress-track" role="progressbar" aria-label="自动分组计算进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+          <div class="grouping-progress-bar" id="grouping-progress-bar" style="width:${pct}%"></div>
+        </div>
+        <div class="grouping-progress-meta" id="grouping-progress-meta">比较只在后台进行，关闭本面板即可停止。</div>
+      </div>`;
+  } else if (grouping.status === 'confirm') {
+    const comparable = state.items.filter(hasGroupingPrompt).length;
+    statusEl.innerHTML = `
+      <div class="grouping-confirm-block">
+        <strong>共有 ${comparable} 条可比较的提示词</strong>
+        <p>数据较多，成对比较可能需要一些时间。计算在后台进行、不会卡住页面，可随时关闭本面板停止。</p>
+        <button type="button" class="primary-btn grouping-start-btn" data-group-action="confirm-start">开始计算</button>
+      </div>`;
+  } else if (grouping.status === 'empty') {
+    statusEl.innerHTML = `
+      <div class="grouping-empty-status">当前没有足够的用户提示词可供比较：至少需要 2 条非空正文。空提示词和只有书签的卡片会被跳过。</div>`;
+  } else if (grouping.status === 'error') {
+    statusEl.innerHTML = `<div class="grouping-error">自动分组没有完成：${esc(grouping.error || '未知错误')}</div>`;
+  } else {
+    statusEl.innerHTML = '';
+  }
+}
+
+function updateGroupingProgressDom() {
+  const checked = grouping.progress.checked;
+  const total = grouping.progress.total;
+  const pct = total > 0 ? Math.min(100, Math.floor(checked / total * 100)) : 0;
+  const bar = document.getElementById('grouping-progress-bar');
+  const track = document.getElementById('grouping-progress-track');
+  const pctEl = document.getElementById('grouping-progress-percent');
+  const meta = document.getElementById('grouping-progress-meta');
+  if (bar) bar.style.width = pct + '%';
+  if (track) track.setAttribute('aria-valuenow', String(pct));
+  if (pctEl) pctEl.textContent = pct + '%';
+  if (meta) meta.textContent = total > 0
+    ? `已比较 ${checked.toLocaleString()} / ${total.toLocaleString()} 对 · 关闭面板可停止`
+    : '比较只在后台进行，关闭本面板即可停止。';
+}
+
+function startGroupingCompute(force) {
+  grouping.requestId++;
+  stopGroupingWorker();
+  const requestId = grouping.requestId;
+  const prompts = state.items.map(item => (hasGroupingPrompt(item) ? item.userContent : ''));
+  const comparable = prompts.filter(text => text && text.trim()).length;
+  grouping.result = null;
+  grouping.groups = [];
+  grouping.error = '';
+  grouping.progress = { checked: 0, total: 0 };
+
+  if (comparable < 2) {
+    grouping.status = 'empty';
+    renderGroupingStatus();
+    renderGroupingPreview();
+    return;
+  }
+
+  if (comparable > AUTO_GROUP_CONFIRM_COUNT && !force) {
+    grouping.status = 'confirm';
+    renderGroupingStatus();
+    renderGroupingPreview();
+    return;
+  }
+
+  grouping.thresholdPercent = grouping.pendingThreshold;
+  grouping.status = 'preparing';
+  renderGroupingStatus();
+  renderGroupingPreview();
+
+  const thresholdPercent = grouping.thresholdPercent;
+  const handleProgress = (checked, total) => {
+    if (requestId !== grouping.requestId) return;
+    grouping.status = 'running';
+    grouping.progress = { checked, total };
+    updateGroupingProgressDom();
+  };
+  const runFallback = () => {
+    setTimeout(() => {
+      if (requestId !== grouping.requestId) return;
+      grouping.status = 'running';
+      renderGroupingStatus();
+      try {
+        const result = window.JRGrouping.clusterPrompts(prompts, {
+          thresholdPercent,
+          shouldCancel: () => requestId !== grouping.requestId,
+          onProgress: progress => handleProgress(progress.checked, progress.total),
+        });
+        if (requestId !== grouping.requestId) return;
+        applyGroupingResult(result, requestId);
+      } catch (error) {
+        if (requestId !== grouping.requestId) return;
+        grouping.status = 'error';
+        grouping.error = error && error.message ? error.message : String(error);
+        renderGroupingStatus();
+        renderGroupingPreview();
+      }
+    }, 30);
+  };
+
+  let worker;
+  try {
+    if (typeof Worker === 'undefined' || !window.JRGrouping) throw new Error('Web Worker 不可用');
+    worker = new Worker('./grouping-worker.js');
+  } catch (error) {
+    console.warn('[自动分组] 使用主线程计算：', error);
+    runFallback();
+    return;
+  }
+
+  grouping.worker = worker;
+  worker.onmessage = (event) => {
+    if (requestId !== grouping.requestId) return;
+    const data = event.data || {};
+    if (data.type === 'progress') {
+      handleProgress(data.checked || 0, data.total || 0);
+    } else if (data.type === 'result') {
+      stopGroupingWorker();
+      applyGroupingResult(data.result, requestId);
+    } else if (data.type === 'error') {
+      stopGroupingWorker();
+      grouping.status = 'error';
+      grouping.error = data.message || '计算进程出错';
+      renderGroupingStatus();
+      renderGroupingPreview();
+    }
+  };
+  worker.onerror = (event) => {
+    if (requestId !== grouping.requestId) return;
+    console.warn('[自动分组] Worker 出错，改用主线程：', event.message || event);
+    if (event.preventDefault) event.preventDefault();
+    stopGroupingWorker();
+    runFallback();
+  };
+  worker.postMessage({
+    type: 'cluster',
+    requestId,
+    prompts,
+    thresholdPercent,
+  });
+}
+
+function applyGroupingResult(result, requestId) {
+  if (requestId !== grouping.requestId) return;
+  stopGroupingWorker();
+  grouping.result = result;
+  grouping.status = 'ready';
+  const usedNames = new Set(state.folders.map(folder => folder.name));
+  grouping.groups = (result.clusters || []).map(cluster => {
+    const name = autoGroupName(usedNames);
+    usedNames.add(name);
+    return {
+      name,
+      indices: cluster.indices.slice(),
+      destination: '__new__',
+      adjusted: false,
+      minSimilarity: cluster.minSimilarity,
+      averageSimilarity: cluster.averageSimilarity,
+    };
+  });
+  renderGroupingStatus();
+  renderGroupingPreview();
+}
+
+function renderGroupingPreview() {
+  const wrap = document.getElementById('grouping-preview');
+  if (!wrap) return;
+  if (grouping.status !== 'ready') {
+    wrap.innerHTML = '';
+    return;
+  }
+
+  const comparable = grouping.result?.comparableCount || 0;
+  const covered = grouping.groups.reduce((sum, group) => sum + group.indices.length, 0);
+  const excluded = state.items.length - comparable;
+  const ungrouped = state.items.length - covered;
+  let html = `
+    <div class="grouping-summary">
+      <span><strong>${grouping.thresholdPercent}%</strong> 阈值下找到 <strong>${grouping.groups.length}</strong> 组</span>
+      <span>覆盖 ${covered} 条 · 未归组 ${ungrouped} 条${excluded > 0 ? ` · 其中 ${excluded} 条无提示词` : ''}</span>
+    </div>`;
+
+  if (grouping.groups.length === 0) {
+    html += `
+      <div class="grouping-no-groups">
+        当前阈值下没有找到可以成组的提示词。可以降低阈值后重新计算，或关闭面板回到阅读器。
+      </div>
+      <div class="grouping-footer-actions">
+        <button type="button" class="grouping-secondary-btn" data-group-action="cancel">关闭</button>
+      </div>`;
+    wrap.innerHTML = html;
+    return;
+  }
+
+  html += grouping.groups.map((group, gi) => {
+    const confidence = group.adjusted || !Number.isFinite(group.minSimilarity)
+      ? '<span class="grouping-confidence adjusted">含手动调整</span>'
+      : `<span class="grouping-confidence">最低两两相似度 ${Math.round(group.minSimilarity * 100)}%</span>`;
+    const folderOptions = state.folders.map(folder =>
+      `<option value="${esc(folder.id)}"${group.destination === folder.id ? ' selected' : ''}>归入已有：${esc(folder.name)}（${folder.itemIndices.length} 条）</option>`
+    ).join('');
+    const members = group.indices.map(idx => {
+      const item = state.items[idx];
+      if (!item) return '';
+      return `
+        <li class="grouping-member">
+          <div class="grouping-member-main">
+            <div class="grouping-member-title">
+              <span class="grouping-member-number">#${groupingDisplayNumber(idx)}</span>
+              <span>${esc(groupingCardTitle(item, 42))}</span>
+              ${item.hasPHMarker ? '<span class="grouping-ph-badge">ph</span>' : ''}
+            </div>
+            <div class="grouping-member-prompt">${esc(truncate((item.userContent || '').replace(/\s+/g, ' '), 96))}</div>
+          </div>
+          <div class="grouping-member-actions">
+            <button type="button" class="grouping-chip-btn" data-group-action="move-item" data-from="${gi}" data-idx="${idx}">移到…</button>
+            <button type="button" class="grouping-chip-btn danger" data-group-action="remove-item" data-from="${gi}" data-idx="${idx}">移出</button>
+          </div>
+        </li>`;
+    }).join('');
+    return `
+      <section class="grouping-group" data-group-index="${gi}">
+        <div class="grouping-group-head">
+          <div class="grouping-group-title-row">
+            <label class="grouping-name-label" for="grouping-name-${gi}">分组名称</label>
+            <input id="grouping-name-${gi}" class="grouping-name-input" type="text" maxlength="30"
+              data-group-name="${gi}" value="${esc(group.name)}" aria-label="第 ${gi + 1} 组名称">
+          </div>
+          <div class="grouping-group-meta">
+            <span>${group.indices.length} 条</span>
+            ${confidence}
+            <button type="button" class="grouping-link-btn" data-group-action="remove-group" data-group="${gi}">移除本组</button>
+          </div>
+        </div>
+        <div class="grouping-destination-row">
+          <label for="grouping-dest-${gi}">归入</label>
+          <select id="grouping-dest-${gi}" class="grouping-destination-select" data-group-dest="${gi}">
+            <option value="__new__"${group.destination === '__new__' ? ' selected' : ''}>新建文件夹</option>
+            ${folderOptions}
+            <option value="__skip__"${group.destination === '__skip__' ? ' selected' : ''}>暂不归入</option>
+          </select>
+        </div>
+        <ul class="grouping-members">${members}</ul>
+      </section>`;
+  }).join('');
+
+  html += `
+    <div class="grouping-apply-note">确认后只向所选文件夹追加卡片，不会修改卡片、书签或 AI 回复，也不会把它们移出已有的其他文件夹。</div>
+    <div class="grouping-footer-actions">
+      <button type="button" class="primary-btn grouping-apply-btn" data-group-action="apply">确认归入文件夹</button>
+      <button type="button" class="grouping-secondary-btn" data-group-action="cancel">取消</button>
+    </div>`;
+  wrap.innerHTML = html;
+}
+
+function groupingRemoveGroup(gi) {
+  if (!grouping.groups[gi]) return;
+  grouping.groups.splice(gi, 1);
+  renderGroupingPreview();
+}
+
+function groupingRemoveItem(gi, idx) {
+  const group = grouping.groups[gi];
+  if (!group) return;
+  group.indices = group.indices.filter(itemIdx => itemIdx !== idx);
+  group.adjusted = true;
+  if (group.indices.length === 0) grouping.groups.splice(gi, 1);
+  renderGroupingPreview();
+}
+
+async function groupingMoveItem(gi, idx) {
+  const source = grouping.groups[gi];
+  const item = state.items[idx];
+  if (!source || !item) return;
+  const otherGroupButtons = grouping.groups.map((group, groupIndex) => {
+    if (groupIndex === gi) return '';
+    return `<button type="button" class="btn-primary" data-action="to:${groupIndex}">${esc(group.name || '未命名分组')}（${group.indices.length} 条）</button>`;
+  }).join('');
+  const action = await showModal(`
+    <div class="modal-icon">${icon('move')}</div>
+    <h3>移动这张卡片</h3>
+    <p>${esc(groupingCardTitle(item, 42))}</p>
+    <div class="modal-actions grouping-move-actions">
+      ${otherGroupButtons}
+      <button type="button" class="btn-ghost" data-action="new">＋ 新建一组并移入</button>
+      <button type="button" class="btn-ghost" data-action="ungroup">移出分组，保持未归组</button>
+      <button type="button" class="btn-ghost" data-action="cancel">取消</button>
+    </div>
+  `);
+  if (!action || action === 'cancel') return;
+
+  const target = action.startsWith('to:') ? grouping.groups[Number(action.slice(3))] : null;
+  if (action.startsWith('to:') && !target) return;
+
+  source.indices = source.indices.filter(itemIdx => itemIdx !== idx);
+  source.adjusted = true;
+  if (source.indices.length === 0) grouping.groups = grouping.groups.filter(group => group !== source);
+
+  if (target) {
+    target.indices.push(idx);
+    target.adjusted = true;
+  } else if (action === 'new') {
+    const usedNames = new Set([
+      ...state.folders.map(folder => folder.name),
+      ...grouping.groups.map(group => group.name),
+    ]);
+    const newGroup = {
+      name: autoGroupName(usedNames),
+      indices: [idx],
+      destination: '__new__',
+      adjusted: true,
+      minSimilarity: NaN,
+      averageSimilarity: NaN,
+    };
+    grouping.groups.push(newGroup);
+  }
+  renderGroupingPreview();
+}
+
+function makeAutoFolderId() {
+  let id;
+  do {
+    id = `f_auto_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  } while (state.folders.some(folder => folder.id === id));
+  return id;
+}
+
+async function applyGroupingPreview() {
+  if (grouping.status !== 'ready') return;
+  const selected = grouping.groups.filter(group =>
+    group.indices.length > 0 && group.destination !== '__skip__'
+  );
+  if (selected.length === 0) {
+    showToast('请先选择至少一个要归入的分组');
+    return;
+  }
+
+  // 先完整校验，避免只应用了一半才发现名称冲突。
+  const newNames = new Set();
+  for (const group of selected) {
+    if (group.destination === '__new__') {
+      const name = String(group.name || '').trim().slice(0, 30);
+      if (!name) {
+        showToast('分组名称不能为空，请填写或选择已有文件夹');
+        document.querySelector(`[data-group-name="${grouping.groups.indexOf(group)}"]`)?.focus();
+        return;
+      }
+      if (state.folders.some(folder => folder.name === name) || newNames.has(name)) {
+        showToast(`文件夹“${name}”已存在，请改名或改为归入该文件夹`);
+        document.querySelector(`[data-group-name="${grouping.groups.indexOf(group)}"]`)?.focus();
+        return;
+      }
+      newNames.add(name);
+    } else if (!state.folders.some(folder => folder.id === group.destination)) {
+      showToast('所选的目标文件夹已不存在，请重新选择');
+      return;
+    }
+  }
+
+  const snapshot = state.folders.map(folder => ({
+    ...folder,
+    itemIndices: folder.itemIndices.slice(),
+  }));
+  let createdCount = 0;
+  let mergedCount = 0;
+  let addedLinks = 0;
+  let appliedGroups = 0;
+  let firstFolderId = null;
+
+  try {
+    for (const group of selected) {
+      let folder;
+      if (group.destination === '__new__') {
+        folder = {
+          id: makeAutoFolderId(),
+          name: String(group.name || '').trim().slice(0, 30),
+          itemIndices: [],
+        };
+        state.folders.push(folder);
+        createdCount++;
+      } else {
+        folder = state.folders.find(candidate => candidate.id === group.destination);
+        if (!folder) continue;
+        mergedCount++;
+      }
+      for (const idx of group.indices) {
+        if (!Number.isInteger(idx) || idx < 0 || idx >= state.items.length) continue;
+        if (!folder.itemIndices.includes(idx)) {
+          folder.itemIndices.push(idx);
+          addedLinks++;
+        }
+      }
+      appliedGroups++;
+      if (!firstFolderId && folder.itemIndices.length > 0) firstFolderId = folder.id;
+    }
+    await saveState();
+  } catch (error) {
+    state.folders = snapshot;
+    console.error('[自动分组] 写入失败:', error);
+    showToast('保存失败，文件夹未改动，请重试');
+    return;
+  }
+
+  closeGrouping();
+  state.activeTab = 'folders';
+  listScrollPos = 0;
+  renderList();
+  if (firstFolderId) {
+    requestAnimationFrame(() => {
+      const body = document.getElementById('fb_' + firstFolderId);
+      if (body) body.classList.add('expanded');
+      const header = document.querySelector(`.folder-header[data-folder="${firstFolderId}"]`);
+      if (header) {
+        header.setAttribute('aria-expanded', 'true');
+        header.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+    });
+  }
+  showToast(`已归入 ${appliedGroups} 组，共 ${addedLinks} 条卡片关联` + (createdCount ? `（新建 ${createdCount} 个文件夹）` : ''));
+}
+
+function handleGroupingInput(event) {
+  const target = event.target;
+  if (target.id === 'grouping-threshold') {
+    grouping.pendingThreshold = clampGroupingThreshold(target.value);
+    const output = document.getElementById('grouping-threshold-value');
+    if (output) output.textContent = grouping.pendingThreshold + '%';
+    const pending = grouping.pendingThreshold !== grouping.thresholdPercent;
+    const hint = document.getElementById('grouping-threshold-hint');
+    if (hint) {
+      hint.textContent = pending
+        ? `当前预览仍按 ${grouping.thresholdPercent}% 计算，点右侧按钮后改用 ${grouping.pendingThreshold}%`
+        : '';
+      hint.classList.toggle('pending', pending);
+    }
+    const button = document.getElementById('grouping-recompute-btn');
+    if (button) button.textContent = pending ? '按新阈值重新计算' : '重新计算';
+  } else if (target.matches && target.matches('[data-group-name]')) {
+    const gi = Number(target.dataset.groupName);
+    if (grouping.groups[gi]) grouping.groups[gi].name = target.value;
+  }
+}
+
+function handleGroupingChange(event) {
+  const target = event.target;
+  if (target.matches && target.matches('[data-group-dest]')) {
+    const gi = Number(target.dataset.groupDest);
+    if (grouping.groups[gi]) grouping.groups[gi].destination = target.value;
+  }
+}
+
+async function handleGroupingClick(event) {
+  if (event.target === dom.groupingOverlay) {
+    closeGrouping();
+    return;
+  }
+  const button = event.target.closest('[data-group-action]');
+  if (!button) return;
+  const action = button.dataset.groupAction;
+  if (action === 'recompute') {
+    grouping.thresholdPercent = grouping.pendingThreshold;
+    state.autoGroupThreshold = grouping.thresholdPercent;
+    saveState().catch(() => {});
+    renderGroupingShell();
+    startGroupingCompute(true);
+  } else if (action === 'confirm-start') {
+    startGroupingCompute(true);
+  } else if (action === 'apply') {
+    await applyGroupingPreview();
+  } else if (action === 'cancel') {
+    closeGrouping();
+  } else if (action === 'remove-group') {
+    groupingRemoveGroup(Number(button.dataset.group));
+  } else if (action === 'remove-item') {
+    groupingRemoveItem(Number(button.dataset.from), Number(button.dataset.idx));
+  } else if (action === 'move-item') {
+    await groupingMoveItem(Number(button.dataset.from), Number(button.dataset.idx));
+  }
+}
+
+function initGroupingEvents() {
+  document.getElementById('grouping-close-btn')?.addEventListener('click', closeGrouping);
+  dom.groupingOverlay.addEventListener('click', handleGroupingClick);
+  dom.groupingBody.addEventListener('input', handleGroupingInput);
+  dom.groupingBody.addEventListener('change', handleGroupingChange);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && dom.groupingOverlay.classList.contains('show')) {
+      if (dom.modalOverlay.classList.contains('show')) return;
+      closeGrouping();
+    }
   });
 }
 
@@ -1053,7 +1778,7 @@ function addHighlight(itemIdx, source, msgIdx) {
   });
   saveState();
   renderDetail(itemIdx);
-  showToast('🖍 已标记荧光笔');
+  showToast('已添加荧光笔标记');
 }
 
 // 显示/隐藏荧光笔浮动按钮
@@ -1064,7 +1789,7 @@ function onSelectionChange() {
   const sel = window.getSelection();
   if (onDetail && sel.rangeCount && !sel.isCollapsed) {
     const rect = sel.getRangeAt(0).getBoundingClientRect();
-    btn.style.display = 'block';
+    btn.style.display = 'flex';
     btn.style.top  = Math.max(8, rect.top - 48) + 'px';
     btn.style.left = Math.max(8, rect.left + rect.width / 2 - 50) + 'px';
   } else {
@@ -1118,7 +1843,21 @@ function handleScroll() {
 // 导出备份
 // ============================================================
 function handleExport() {
-  const data = { items: state.items, fileName: state.fileName, exportedAt: new Date().toISOString() };
+  // 保留旧备份的字段，同时把文件夹、荧光笔等当前状态一并导出。
+  // 导入端仍兼容不含这些新字段的旧备份。
+  const data = {
+    app: 'json-reader',
+    appVersion: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    items: state.items,
+    fileName: state.fileName,
+    sortOrder: state.sortOrder,
+    fontSize: state.fontSize,
+    filterMode: state.filterMode,
+    highlights: state.highlights,
+    folders: state.folders,
+    autoGroupThreshold: state.autoGroupThreshold,
+  };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1129,7 +1868,7 @@ function handleExport() {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
   closeSettings();
-  showToast('✅ 备份已导出');
+  showToast('备份已导出');
 }
 
 // ============================================================
@@ -1156,6 +1895,53 @@ function setFontSize(size) {
 // ============================================================
 // 导入备份
 // ============================================================
+function normalizeImportedFolders(folders, itemCount, offset) {
+  if (!Array.isArray(folders)) return [];
+  const now = Date.now().toString(36);
+  return folders.map((folder, index) => {
+    if (!folder || typeof folder !== 'object') return null;
+    const name = String(folder.name || '').trim().slice(0, 30);
+    if (!name) return null;
+    const seen = new Set();
+    const itemIndices = [];
+    if (Array.isArray(folder.itemIndices)) {
+      for (const raw of folder.itemIndices) {
+        const idx = Number(raw);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= itemCount || seen.has(idx + offset)) continue;
+        seen.add(idx + offset);
+        itemIndices.push(idx + offset);
+      }
+    }
+    // 导入时重新生成 id，避免与当前已有文件夹（尤其是“追加”）撞 id。
+    return {
+      id: `f_restored_${now}_${index}_${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      itemIndices,
+    };
+  }).filter(Boolean);
+}
+
+function normalizeImportedHighlights(highlights, itemCount, offset) {
+  if (!Array.isArray(highlights)) return [];
+  const result = [];
+  for (const raw of highlights) {
+    if (!raw || typeof raw !== 'object') continue;
+    const idx = Number(raw.itemIdx);
+    const start = Number(raw.start);
+    const end = Number(raw.end);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= itemCount) continue;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start) continue;
+    result.push({
+      itemIdx: idx + offset,
+      source: raw.source === 'assistant' ? 'assistant' : 'user',
+      msgIdx: Number.isInteger(raw.msgIdx) ? raw.msgIdx : null,
+      start,
+      end,
+    });
+  }
+  return result;
+}
+
 async function handleImportBackup(file) {
   try {
     const text = await file.text();
@@ -1164,27 +1950,38 @@ async function handleImportBackup(file) {
       showToast('无效的备份文件');
       return;
     }
+    let action = 'overwrite';
     if (state.items.length > 0) {
-      const action = await showImportOptions(state.items.length);
+      action = await showImportOptions(state.items.length);
       if (action === 'cancel') return;
-      if (action === 'overwrite') {
-        state.items    = data.items;
-        state.fileName = data.fileName || '备份恢复';
-      } else {
-        state.items = [...state.items, ...data.items];
-      }
-    } else {
+    }
+
+    const oldCount = state.items.length;
+    const isAppend = action === 'append' && oldCount > 0;
+    const offset = isAppend ? oldCount : 0;
+    const incomingFolders = normalizeImportedFolders(data.folders, data.items.length, offset);
+    const incomingHighlights = normalizeImportedHighlights(data.highlights, data.items.length, offset);
+
+    if (!isAppend) {
       state.items    = data.items;
       state.fileName = data.fileName || '备份恢复';
+      state.folders    = incomingFolders;
+      state.highlights = incomingHighlights;
+    } else {
+      state.items = [...state.items, ...data.items];
+      state.folders = [...state.folders, ...incomingFolders];
+      state.highlights = [...state.highlights, ...incomingHighlights];
     }
     if (data.sortOrder) state.sortOrder = data.sortOrder;
     if (data.fontSize)  state.fontSize  = data.fontSize;
+    if (data.filterMode === 'all' || data.filterMode === 'ph') state.filterMode = data.filterMode;
+    if (data.autoGroupThreshold != null) state.autoGroupThreshold = clampGroupingThreshold(data.autoGroupThreshold);
     await saveState();
     applyFontSize(state.fontSize);
     location.hash = '#/';
     handleRoute();
     closeSettings();
-    showToast('✅ 备份已恢复');
+    showToast('备份已恢复');
   } catch (err) {
     showToast('备份导入失败：' + err.message);
   }
@@ -1193,32 +1990,50 @@ async function handleImportBackup(file) {
 // ============================================================
 // 搜索
 // ============================================================
+function tokenizeSearchQuery(query) {
+  const seen = new Set();
+  const terms = [];
+  for (const part of String(query || '').trim().split(/\s+/u)) {
+    const term = part.toLowerCase();
+    if (!term || seen.has(term)) continue;
+    seen.add(term);
+    terms.push(term);
+  }
+  return terms;
+}
+
+function textMatchesAllTerms(text, terms) {
+  if (!terms.length) return false;
+  const lower = String(text || '').toLowerCase();
+  return terms.every(term => lower.includes(term));
+}
+
 function handleSearch(query) {
   const resultsEl = document.getElementById('search-results');
   if (!resultsEl) return;
 
-  if (!query) {
+  const terms = tokenizeSearchQuery(query);
+  if (terms.length === 0) {
     resultsEl.innerHTML = '';
     return;
   }
 
-  const lowerQ = query.toLowerCase();
   const results = [];
 
   state.items.forEach((item, idx) => {
-    // 搜书签
-    if (item.bookmark && item.bookmark.toLowerCase().includes(lowerQ)) {
-      results.push({ idx, src: '书签', text: item.bookmark });
-    }
-    // 搜 userContent
-    if (item.userContent && item.userContent.toLowerCase().includes(lowerQ)) {
-      results.push({ idx, src: '用户', text: item.userContent });
-    }
-    // 搜 assistant
+    const fields = [];
+    // 书签、用户正文、每条 AI 回复分别作为“目标文本”。
+    if (item.bookmark) fields.push({ src: '书签', text: item.bookmark });
+    if (item.userContent) fields.push({ src: '用户', text: item.userContent });
     const asstTexts = Array.isArray(item.assistantContent) ? item.assistantContent : [item.assistantContent];
     asstTexts.forEach(t => {
-      if (t && t.toLowerCase().includes(lowerQ)) {
-        results.push({ idx, src: 'AI', text: t });
+      if (t) fields.push({ src: 'AI', text: t });
+    });
+
+    fields.forEach(field => {
+      // 多关键词 AND：同一段目标文本里必须全部出现，顺序与是否连续不限。
+      if (textMatchesAllTerms(field.text, terms)) {
+        results.push({ idx, src: field.src, text: field.text });
       }
     });
   });
@@ -1237,8 +2052,9 @@ function handleSearch(query) {
     return;
   }
 
-  resultsEl.innerHTML = unique.slice(0, 50).map(r => {
-    const snippet = getSnippet(r.text, query, 40);
+  const summary = `<div class="search-summary">找到 ${unique.length} 处匹配${unique.length > 50 ? '，显示前 50 处' : ''}</div>`;
+  resultsEl.innerHTML = summary + unique.slice(0, 50).map(r => {
+    const snippet = getSnippet(r.text, terms, 40);
     return `
       <div class="search-result-item" data-idx="${r.idx}">
         <span class="match-src">#${r.idx + 1} · ${r.src}</span><br>
@@ -1255,26 +2071,83 @@ function handleSearch(query) {
   });
 }
 
-// 截取关键词前后文并高亮
-function getSnippet(text, query, radius) {
-  const lower = text.toLowerCase();
-  const pos = lower.indexOf(query.toLowerCase());
-  if (pos === -1) return esc(text.substring(0, radius * 2));
+// 截取关键词前后文并高亮所有关键词（AND 查询可能不止一个词）
+function getSnippet(text, terms, radius) {
+  if (typeof terms === 'string') terms = tokenizeSearchQuery(terms);
+  if (!terms || terms.length === 0) return esc(String(text || '').substring(0, radius * 2));
 
-  const start = Math.max(0, pos - radius);
-  const end   = Math.min(text.length, pos + query.length + radius);
+  const lower = text.toLowerCase();
+  const positions = terms.map(term => lower.indexOf(term));
+  if (positions.some(pos => pos === -1)) return esc(text.substring(0, radius * 2));
+
+  // 如果各关键词的首次出现位置相距不远，用一个能覆盖它们的窗口；
+  // 否则围绕出现次数最少的词截取，避免稀有词被常见词淹没。
+  const minPos = Math.min(...positions);
+  const maxEnd = Math.max(...positions.map((pos, i) => pos + terms[i].length));
+  const longestTerm = Math.max(...terms.map(term => term.length));
+  const maxSpan = radius * 2 + longestTerm;
+  let start, end;
+
+  if (maxEnd - minPos <= maxSpan) {
+    start = Math.max(0, minPos - Math.floor((maxSpan - (maxEnd - minPos)) / 2));
+    end = Math.min(text.length, start + maxSpan);
+  } else {
+    let anchorIndex = 0;
+    let rarestCount = Infinity;
+    terms.forEach((term, i) => {
+      let count = 0;
+      let from = positions[i];
+      while (from !== -1) {
+        count++;
+        from = lower.indexOf(term, from + Math.max(1, term.length));
+      }
+      if (count < rarestCount) {
+        rarestCount = count;
+        anchorIndex = i;
+      }
+    });
+    const pos = positions[anchorIndex];
+    start = Math.max(0, pos - radius);
+    end = Math.min(text.length, pos + terms[anchorIndex].length + radius);
+  }
+
   let snippet = '';
   if (start > 0) snippet += '…';
   snippet += text.substring(start, end);
   if (end < text.length) snippet += '…';
 
-  // 高亮关键词
-  const escaped = esc(snippet);
-  const hl = escaped.replace(
-    new RegExp(escapeRegex(query), 'gi'),
-    m => `<span class="match-highlight">${m}</span>`
-  );
-  return hl;
+  return highlightSearchTerms(snippet, terms);
+}
+
+function highlightSearchTerms(text, terms) {
+  const ranges = [];
+  for (const term of terms) {
+    if (!term) continue;
+    const re = new RegExp(escapeRegex(term), 'gi');
+    let match;
+    while ((match = re.exec(text)) !== null) {
+      if (!match[0]) { re.lastIndex++; continue; }
+      ranges.push([match.index, match.index + match[0].length]);
+      if (ranges.length > 2000) break;
+    }
+  }
+  if (ranges.length === 0) return esc(text);
+  ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const merged = [];
+  for (const range of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1]);
+    else merged.push(range.slice());
+  }
+  let html = '';
+  let pos = 0;
+  for (const [start, end] of merged) {
+    if (start > pos) html += esc(text.substring(pos, start));
+    html += `<span class="match-highlight">${esc(text.substring(start, end))}</span>`;
+    pos = end;
+  }
+  if (pos < text.length) html += esc(text.substring(pos));
+  return html;
 }
 
 function escapeRegex(str) {
@@ -1297,9 +2170,11 @@ function showToast(msg) {
 // 工具函数
 // ============================================================
 function esc(str) {
+  if (str == null) return '';
   const d = document.createElement('div');
-  d.textContent = str;
-  return d.innerHTML;
+  d.textContent = String(str);
+  // 同时转义引号，便于安全地放进 value="..." 等属性。
+  return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function truncate(str, maxLen) {
@@ -1311,8 +2186,13 @@ function truncate(str, maxLen) {
 // 主题切换
 // ============================================================
 function updateThemeIcon(theme) {
-  const map = { auto: '🌙', dark: '☀️', light: '🌙' };
-  dom.themeBtn.textContent = map[theme] || '🌙';
+  const attr = document.documentElement.getAttribute('data-theme');
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const isDark = attr === 'dark' || ((!attr || attr === 'auto') && prefersDark);
+  dom.themeBtn.innerHTML = icon(isDark ? 'sun' : 'moon');
+  const label = isDark ? '切换到亮色主题' : '切换到暗色主题';
+  dom.themeBtn.setAttribute('aria-label', label);
+  dom.themeBtn.title = label;
 }
 
 function toggleTheme() {
@@ -1336,6 +2216,124 @@ function initTheme() {
   } else {
     updateThemeIcon('auto');
   }
+  const media = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (media && media.addEventListener) {
+    media.addEventListener('change', () => {
+      const current = localStorage.getItem('theme');
+      if (!current || current === 'auto') updateThemeIcon('auto');
+    });
+  }
+}
+
+// ============================================================
+// Service Worker 注册与“新版本已就绪”提示
+// 更新只更换程序外壳；不清理 localStorage / IndexedDB / jrDataCache。
+// ============================================================
+let swRegistration = null;
+let hadServiceWorkerController = false;
+
+function requestServiceWorkerVersion(worker, timeoutMs) {
+  return new Promise((resolve) => {
+    if (!worker || typeof MessageChannel === 'undefined') {
+      resolve('');
+      return;
+    }
+    let settled = false;
+    const channel = new MessageChannel();
+    const finish = (version) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        channel.port1.onmessage = null;
+        channel.port1.close();
+      } catch (_) {}
+      resolve(typeof version === 'string' ? version : '');
+    };
+    const timer = setTimeout(() => finish(''), timeoutMs || 1500);
+    channel.port1.onmessage = (event) => {
+      finish(event.data && event.data.version);
+    };
+    try {
+      worker.postMessage({ type: 'GET_VERSION' }, [channel.port2]);
+    } catch (_) {
+      finish('');
+    }
+  });
+}
+
+async function checkServiceWorkerVersion() {
+  if (!('serviceWorker' in navigator)) return;
+  // 新 worker 正在 install / waiting 时不要给旧的 controller 发消息：
+  // 版本查询的 MessagePort 会让旧 worker 在切换窗口内继续保持活动，
+  // 可能把已经 skipWaiting 的新版本拖在 waiting 状态。等它接管后，
+  // controllerchange 会再次调用本函数。
+  const registration = swRegistration || await navigator.serviceWorker.getRegistration();
+  if (registration && (registration.installing || registration.waiting)) return;
+  const worker = navigator.serviceWorker.controller;
+  if (!worker) return;
+  const workerVersion = await requestServiceWorkerVersion(worker, 1500);
+  if (workerVersion && workerVersion !== APP_VERSION) showUpdateBanner();
+}
+
+function showUpdateBanner() {
+  if (document.getElementById('update-banner')) return;
+  const banner = document.createElement('div');
+  banner.id = 'update-banner';
+  banner.className = 'update-banner';
+  banner.setAttribute('role', 'status');
+  banner.setAttribute('aria-live', 'polite');
+  banner.innerHTML = `
+    <span class="update-banner-icon">${icon('refresh')}</span>
+    <div class="update-banner-copy">
+      <strong>新版本已就绪</strong>
+      <span>更新不会清除你的记录</span>
+    </div>
+    <button type="button" class="update-banner-btn" id="update-banner-btn">更新</button>`;
+  document.body.appendChild(banner);
+  document.body.classList.add('has-update-banner');
+  const button = banner.querySelector('button');
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = '正在更新…';
+    // 刷新前再落盘一次，保证正在阅读/编辑中的状态也不丢。
+    try { await saveState(); } catch (_) {}
+    window.location.reload();
+  });
+  requestAnimationFrame(() => banner.classList.add('show'));
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  // 页面初次加载时是否已有 controller：首次安装不弹更新提示，后续接管才检查。
+  hadServiceWorkerController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadServiceWorkerController) {
+      checkServiceWorkerVersion();
+    } else {
+      // 第一次安装：页面本身就是这个 SW 对应的版本，不弹提示。
+      hadServiceWorkerController = true;
+    }
+  });
+
+  const refreshRegistration = () => {
+    if (!swRegistration) return;
+    // 只检查是否有新版 sw.js。新版接管后由 controllerchange 触发版本比对，
+    // 不在切换窗口内查询旧 controller。
+    swRegistration.update().catch(() => {});
+  };
+
+  navigator.serviceWorker.register('./sw.js').then((registration) => {
+    swRegistration = registration;
+    checkServiceWorkerVersion();
+  }).catch((error) => {
+    console.warn('[PWA] Service Worker 注册失败：', error);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshRegistration();
+  });
+  window.addEventListener('online', refreshRegistration);
 }
 
 // ============================================================
@@ -1356,6 +2354,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       state.filterMode = saved.filterMode || 'all';
       state.highlights = saved.highlights || [];
       state.folders    = saved.folders || [];
+      state.autoGroupThreshold = clampGroupingThreshold(saved.autoGroupThreshold);
     }
   } catch (err) {
     console.warn('localStorage 加载失败，走空状态:', err);
@@ -1378,6 +2377,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ── 清空 ──
   dom.clearBtn.addEventListener('click', handleClearAll);
+  dom.autoGroupBtn.addEventListener('click', openGrouping);
 
   // ── 导航 ──
   dom.backBtn.addEventListener('click', () => { location.hash = '#/'; });
@@ -1409,10 +2409,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     tapCount++;
     if (tapCount >= 5) {
       tapCount = 0;
-      showToast('🧪 正在诊断存储…');
+      showToast('正在诊断存储…');
       testStorage().then(ok => {
-        if (ok) showToast('✅ 存储正常');
-        else    showToast('❌ 存储异常，连电脑看 Console');
+        if (ok) showToast('存储正常');
+        else    showToast('存储异常，请查看浏览器控制台');
       });
     }
   });
@@ -1421,12 +2421,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('hashchange', handleRoute);
   handleRoute();
 
-  // ── Service Worker（PWA 离线） ──
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-    // SW 更新后自动刷新页面，确保运行最新代码
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      window.location.reload();
-    });
-  }
+  // ── 自动分组面板事件 ──
+  initGroupingEvents();
+
+  // ── Service Worker（PWA 离线与更新提示） ──
+  registerServiceWorker();
 });
