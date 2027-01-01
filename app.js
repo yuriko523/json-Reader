@@ -4,7 +4,7 @@
    ========================================================== */
 
 // 发版时请与 sw.js 里的 VERSION 保持一致（见《PWA 更新机制说明》）。
-const APP_VERSION = '1.4.2-beta.1';
+const APP_VERSION = '1.4.2';
 
 // 统一的内联线性图标，避免各平台 Emoji 字体差异造成界面杂乱。
 const UI_ICONS = Object.freeze({
